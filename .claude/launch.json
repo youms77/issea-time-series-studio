@@ -1,0 +1,19 @@
+{
+  "version": "0.0.1",
+  "configurations": [
+    {
+      "name": "frontend",
+      "runtimeExecutable": "npm",
+      "runtimeArgs": ["run", "dev"],
+      "port": 5173,
+      "autoPort": true
+    },
+    {
+      "name": "backend",
+      "runtimeExecutable": "C:\\Program Files\\R\\R-4.5.1\\bin\\x64\\Rscript.exe",
+      "runtimeArgs": ["backend/plumber.R"],
+      "port": 8000
+    }
+  ],
+  "autoVerify": true
+}

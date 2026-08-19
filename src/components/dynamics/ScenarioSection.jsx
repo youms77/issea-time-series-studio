@@ -1,0 +1,178 @@
+/* =============================================================================
+   ISSEA Time Series Studio — ④ Scénarios & simulation (P8 / TS-090)
+   -----------------------------------------------------------------------------
+   Constructeur de chocs (variable, date future, ampleur en écarts-types ou en
+   unités) → « Simuler » → référence vs scénario + table des écarts.
+
+   Les dates proposées sont EXCLUSIVEMENT celles de l'horizon simulé (liste
+   fermée, pas un champ libre) : un choc ne peut pas survenir hors de la fenêtre
+   de prévision, et le backend le refuserait. Autant rendre l'erreur impossible.
+
+   ÉCART ASSUMÉ à TS-090 : pas de bouton « Ajouter au rapport ». Le prompt
+   demande au backend de journaliser CHAQUE scénario simulé au contexte (« repris
+   dans le rapport ») — ce qu'il fait. Un bouton d'ajout n'aurait donc rien à
+   ajouter : il afficherait une action sans effet. On l'a remplacé par la mention
+   explicite de ce qui est déjà vrai (règle d'or n° 4 : ne rien faire croire).
+   ========================================================================== */
+
+import { Zap, Play, Plus, Trash2, FileDown } from 'lucide-react'
+import { Card, CardBody, CardHeader, Button, Select, Input, Label, Alert, Badge } from '../shared/ui.jsx'
+import InfoPopover from '../shared/InfoPopover.jsx'
+import SvgFrame from '../explore/SvgFrame.jsx'
+import DataGrid from '../shared/DataGrid.jsx'
+import { dynamicsInfo } from '../../content/dynamicsInfo.js'
+import { asArray, fmtNum } from '../econometrics/util.js'
+
+export default function ScenarioSection({
+  series = [], labels = {}, futureDates = [], h, onHChange,
+  shocks, onShocksChange, onRun, result, loading, error,
+}) {
+  const deviations = asArray(result?.deviations)
+  const impacts = asArray(result?.impacts)
+
+  const update = (i, patch) => onShocksChange(shocks.map((s, j) => (j === i ? { ...s, ...patch } : s)))
+  const add = () => onShocksChange([...shocks, {
+    variable: series[0], date_future: futureDates[Math.min(2, futureDates.length - 1)] || '', size: 1, unit: 'sd',
+  }])
+  const remove = (i) => onShocksChange(shocks.filter((_, j) => j !== i))
+
+  const valid = shocks.length > 0 &&
+    shocks.every((s) => s.variable && s.date_future && Number(s.size) !== 0 && isFinite(Number(s.size)))
+
+  function exportCsv() {
+    const head = ['date', 'variable', 'reference', 'scenario', 'ecart', 'ecart_pct']
+    const lines = deviations.map((d) => [
+      d.date, d.variable_label, d.reference, d.scenario, d.ecart, d.ecart_pct,
+    ].join(','))
+    const blob = new Blob([[head.join(','), ...lines].join('\n')], { type: 'text/csv;charset=utf-8' })
+    const url = URL.createObjectURL(blob)
+    const a = document.createElement('a')
+    a.href = url; a.download = 'scenario_ecarts.csv'; a.click()
+    URL.revokeObjectURL(url)
+  }
+
+  return (
+    <Card>
+      <CardHeader aside={result && <Badge tone="neutral">Horizon {result.h}</Badge>}>
+        <span className="inline-flex items-center gap-2">
+          <Zap size={14} strokeWidth={1.9} className="text-accent" />
+          Scénarios &amp; simulation
+          <InfoPopover entry={dynamicsInfo.scenario} />
+        </span>
+      </CardHeader>
+
+      <CardBody className="space-y-4">
+        <div className="grid grid-cols-1 sm:grid-cols-[160px_1fr] gap-3 items-end">
+          <div>
+            <Label htmlFor="scen-h" hint="Périodes simulées">Horizon</Label>
+            <Select id="scen-h" value={String(h)} onChange={(e) => onHChange(Number(e.target.value))}>
+              {[6, 12, 18, 24, 36].map((x) => <option key={x} value={x}>{x}</option>)}
+            </Select>
+          </div>
+        </div>
+
+        {/* ---- Constructeur de chocs ---- */}
+        <div className="space-y-2">
+          <h4 className="text-[13px] font-semibold text-fg">Chocs à simuler</h4>
+          {shocks.length === 0 && (
+            <p className="text-[12.5px] text-muted">Aucun choc défini : ajoutez-en un pour comparer au scénario de référence.</p>
+          )}
+          {shocks.map((s, i) => (
+            <div key={i} className="grid grid-cols-1 sm:grid-cols-[1fr_1fr_100px_130px_auto] gap-2 items-end
+                                    rounded-token border border-border bg-surface-2 p-2.5">
+              <div>
+                <Label htmlFor={`sh-var-${i}`}>Variable choquée</Label>
+                <Select id={`sh-var-${i}`} value={s.variable} onChange={(e) => update(i, { variable: e.target.value })}>
+                  {series.map((x) => <option key={x} value={x}>{labels[x] || x}</option>)}
+                </Select>
+              </div>
+              <div>
+                <Label htmlFor={`sh-date-${i}`}>Date du choc</Label>
+                <Select id={`sh-date-${i}`} value={s.date_future} onChange={(e) => update(i, { date_future: e.target.value })}>
+                  {futureDates.map((d) => <option key={d} value={d}>{d}</option>)}
+                </Select>
+              </div>
+              <div>
+                <Label htmlFor={`sh-size-${i}`}>Ampleur</Label>
+                <Input id={`sh-size-${i}`} type="number" step="0.5" value={s.size}
+                       onChange={(e) => update(i, { size: e.target.value })} />
+              </div>
+              <div>
+                <Label htmlFor={`sh-unit-${i}`}>Unité</Label>
+                <Select id={`sh-unit-${i}`} value={s.unit} onChange={(e) => update(i, { unit: e.target.value })}>
+                  <option value="sd">écarts-types</option>
+                  <option value="units">unités</option>
+                </Select>
+              </div>
+              <Button variant="ghost" size="sm" icon={Trash2} onClick={() => remove(i)}
+                      aria-label={`Supprimer le choc ${i + 1}`}>
+                <span className="sr-only sm:not-sr-only">Retirer</span>
+              </Button>
+            </div>
+          ))}
+          <div className="flex flex-wrap gap-2 pt-1">
+            <Button variant="secondary" size="sm" icon={Plus} onClick={add}
+                    disabled={futureDates.length === 0}>
+              Ajouter un choc
+            </Button>
+            <Button icon={Play} loading={loading} onClick={onRun} disabled={!valid}>
+              Simuler
+            </Button>
+          </div>
+          {shocks.length > 1 && (
+            <p className="text-[11.5px] text-subtle leading-snug">
+              Plusieurs chocs s’additionnent : le modèle est linéaire.
+            </p>
+          )}
+        </div>
+
+        {error && <Alert tone="danger" title="Simulation impossible">{error}</Alert>}
+
+        <SvgFrame
+          svg={result?.svg} loading={loading} height={380}
+          message="Définissez un ou plusieurs chocs puis lancez la simulation : la trajectoire de référence (pointillés) sera comparée à la trajectoire sous choc."
+        />
+
+        {result && (
+          <>
+            <Alert tone="info" title={result.shocks_fr}>{result.method_fr}</Alert>
+
+            {impacts.length > 0 && (
+              <ul className="space-y-1.5">
+                {impacts.map((im, i) => (
+                  <li key={i} className="rounded-token bg-surface-2 px-3 py-2 text-[12.5px] text-muted leading-relaxed">
+                    {im.reading_fr}
+                  </li>
+                ))}
+              </ul>
+            )}
+
+            <div>
+              <div className="flex items-center justify-between gap-2 mb-2">
+                <h4 className="text-[13px] font-semibold text-fg">Écarts à la référence</h4>
+                <Button variant="ghost" size="sm" icon={FileDown} onClick={exportCsv}>Exporter (CSV)</Button>
+              </div>
+              <DataGrid
+                columns={[
+                  { key: 'date', label: 'Date', type: 'date' },
+                  { key: 'variable_label', label: 'Variable', type: 'text' },
+                  { key: 'reference', label: 'Référence', type: 'numeric' },
+                  { key: 'scenario', label: 'Scénario', type: 'numeric' },
+                  { key: 'ecart', label: 'Écart', type: 'numeric' },
+                  { key: 'ecart_pct', label: 'Écart (%)', type: 'numeric' },
+                ]}
+                rows={deviations}
+                maxHeight={300}
+                dense
+              />
+              <p className="text-[11.5px] text-subtle leading-snug mt-2">
+                Échelle : {result.scale_fr}. Les scénarios simulés sont conservés dans la mémoire d’analyse et
+                repris par le rapport.
+              </p>
+            </div>
+          </>
+        )}
+      </CardBody>
+    </Card>
+  )
+}

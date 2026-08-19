@@ -1,0 +1,376 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+/* =============================================================================
+   ISSEA Data Management — DESIGN TOKENS
+   -----------------------------------------------------------------------------
+   Toutes les couleurs, ombres, rayons et durées vivent ICI, sous forme de
+   variables CSS. Aucun composant ne doit écrire une couleur "en dur".
+   Pour ajuster l'ambiance (ex. barres moins foncées), on change une valeur ici
+   et c'est répercuté partout.
+
+   Direction : Vercel (mode clair) + Linear (mode sombre).
+   Neutres chauds + accent bleu. Clair par défaut.
+   ========================================================================== */
+
+@layer base {
+  /* ---------- MODE CLAIR (par défaut) — guidé par Vercel, neutres chauds ---- */
+  :root {
+    /* Fonds & surfaces */
+    --bg: #faf9f7;            /* fond de contenu, blanc cassé tiède */
+    --surface: #ffffff;       /* cartes, panneaux */
+    --surface-2: #f4f2ee;     /* zone en léger creux (inset) */
+
+    /* Bordures */
+    --border: #e7e4de;        /* trait fin qui sépare */
+    --border-strong: #d8d4cc; /* trait un peu plus marqué */
+
+    /* Texte */
+    --fg: #1c1b19;            /* principal */
+    --fg-muted: #625e57;      /* secondaire */
+    --fg-subtle: #928c82;     /* discret (légendes, hints) */
+
+    /* Barres bleues (demande explicite du projet, mode clair uniquement) */
+    --navbar-bg: #17315c;     /* barre supérieure, bleu foncé */
+    --navbar-fg: #eef2f8;     /* texte/icônes clairs sur la navbar */
+    --navbar-fg-muted: #b9c6dc;
+    --sidebar-bg: #234b86;    /* barre latérale, bleu un peu plus clair */
+    --sidebar-fg: #eaf0f9;
+    --sidebar-fg-muted: #b7c7e0;
+
+    /* Accent unique — bleu (signale, ne décore pas) */
+    --accent: #2563eb;
+    --accent-hover: #1d4ed8;
+    --accent-fg: #ffffff;               /* texte lisible posé sur l'accent */
+    --accent-weak: rgba(37, 99, 235, 0.08);  /* fond teinté (carte d'interprétation) */
+    --accent-weak-border: rgba(37, 99, 235, 0.22);
+
+    /* Sémantiques douces (visibles sans être alarmantes) */
+    --success: #2f9e6b;
+    --warning: #c8912e;
+    --danger: #c5514b;
+    --info: #3a8db8;
+
+    /* Palette catégorielle — distinguer des groupes sur un graphique (color_by).
+       Jamais réutilisée pour un état sémantique. Teintes à ≥20° de l'accent et
+       des 4 couleurs ci-dessus (calculé, pas au hasard). Cycle au-delà de 8. */
+    --series-1: #4646a4;  /* indigo */
+    --series-2: #6f46a4;  /* violet */
+    --series-3: #9846a4;  /* magenta */
+    --series-4: #a44688;  /* fuchsia */
+    --series-5: #a44669;  /* rose */
+    --series-6: #9ea446;  /* olive doré */
+    --series-7: #6ca446;  /* olive vert */
+    --series-8: #46a450;  /* vert mousse */
+
+    /* Anneau de focus clavier */
+    --ring: #2563eb;
+
+    /* Rayons */
+    --radius-sm: 8px;    /* contrôles (boutons, champs) */
+    --radius-md: 12px;   /* cartes */
+    --radius-lg: 16px;   /* modales */
+
+    /* Ombres — intensité moyenne, douces */
+    --shadow-sm: 0 1px 2px rgba(23, 22, 20, 0.06), 0 1px 1px rgba(23, 22, 20, 0.04);
+    --shadow-md: 0 4px 10px rgba(23, 22, 20, 0.08), 0 2px 4px rgba(23, 22, 20, 0.05);
+    --shadow-lg: 0 12px 28px rgba(23, 22, 20, 0.12), 0 6px 12px rgba(23, 22, 20, 0.07);
+
+    /* Verre (barre supérieure + overlays) */
+    --glass-bg: rgba(255, 255, 255, 0.72);
+    --glass-border: rgba(23, 22, 20, 0.08);
+
+    /* Divers */
+    --grid-line: rgba(23, 22, 20, 0.05); /* fond quadrillé discret (legacy) */
+    --skeleton-base: #eceae5;
+    --skeleton-shine: #f6f5f2;
+
+    /* Durée de mouvement de référence */
+    --dur: 160ms;
+  }
+
+  /* ---------- MODE SOMBRE — guidé par Linear, neutres sombres tièdes -------- */
+  .dark {
+    --bg: #0e0e11;
+    --surface: #17171b;
+    --surface-2: #1e1e23;
+
+    --border: #2a2a30;
+    --border-strong: #3a3a42;
+
+    --fg: #edecea;
+    --fg-muted: #a09e99;
+    --fg-subtle: #6e6c68;
+
+    /* En sombre : pas de barres bleues. Navbar & sidebar = surfaces sombres. */
+    --navbar-bg: #141418;
+    --navbar-fg: #edecea;
+    --navbar-fg-muted: #a09e99;
+    --sidebar-bg: #141418;
+    --sidebar-fg: #edecea;
+    --sidebar-fg-muted: #a09e99;
+
+    /* Accent bleu un peu plus lumineux sur fond sombre */
+    --accent: #3b82f6;
+    --accent-hover: #60a5fa;
+    --accent-fg: #0b1220;
+    --accent-weak: rgba(59, 130, 246, 0.14);
+    --accent-weak-border: rgba(59, 130, 246, 0.30);
+
+    --success: #3fb888;
+    --warning: #d8a54a;
+    --danger: #dc6a64;
+    --info: #55a7cf;
+
+    --series-1: #8484d2;
+    --series-2: #a684d2;
+    --series-3: #c784d2;
+    --series-4: #d284ba;
+    --series-5: #d284a1;
+    --series-6: #ccd284;
+    --series-7: #a3d284;
+    --series-8: #84d28c;
+
+    --ring: #3b82f6;
+
+    --shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.40);
+    --shadow-md: 0 4px 12px rgba(0, 0, 0, 0.45);
+    --shadow-lg: 0 14px 34px rgba(0, 0, 0, 0.55);
+
+    --glass-bg: rgba(23, 23, 27, 0.66);
+    --glass-border: rgba(255, 255, 255, 0.08);
+
+    --grid-line: rgba(255, 255, 255, 0.05);
+    --skeleton-base: #1e1e23;
+    --skeleton-shine: #26262c;
+  }
+
+  /* Lissage des polices + réglages typographiques globaux */
+  html {
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+    text-rendering: optimizeLegibility;
+  }
+
+  body {
+    @apply font-sans antialiased;
+    background-color: var(--bg);
+    color: var(--fg);
+    /* Transition douce lors de la bascule de thème (couleurs uniquement) */
+    transition: background-color var(--dur) ease, color var(--dur) ease;
+  }
+
+  /* Chiffres tabulaires par défaut sur le monospace (colonnes alignées) */
+  .font-mono {
+    font-variant-numeric: tabular-nums;
+  }
+
+  ::selection {
+    background: var(--accent);
+    color: var(--accent-fg);
+  }
+
+  /* Focus clavier visible et cohérent partout (anneau d'accent) */
+  :focus-visible {
+    outline: 2px solid var(--ring);
+    outline-offset: 2px;
+    border-radius: 4px;
+  }
+
+  /* Respect de "réduire les animations" (confort + accessibilité) */
+  @media (prefers-reduced-motion: reduce) {
+    *,
+    ::before,
+    ::after {
+      animation-duration: 0.001ms !important;
+      animation-iteration-count: 1 !important;
+      transition-duration: 0.001ms !important;
+      scroll-behavior: auto !important;
+    }
+  }
+}
+
+/* =============================================================================
+   UTILITAIRES — nouvelle nomenclature (sémantique)
+   ========================================================================== */
+@layer utilities {
+  /* Surfaces & fonds */
+  .bg-canvas    { background-color: var(--bg); }
+  .bg-surface   { background-color: var(--surface); }
+  .bg-surface-2 { background-color: var(--surface-2); }
+  .bg-accent-weak { background-color: var(--accent-weak); }
+
+  /* Texte */
+  .text-fg     { color: var(--fg); }
+  .text-muted  { color: var(--fg-muted); }
+  .text-subtle { color: var(--fg-subtle); }
+  .text-accent { color: var(--accent); }
+
+  /* Bordures */
+  .border-default { border-color: var(--border); }
+  .border-hard    { border-color: var(--border-strong); }
+  .border-accent-weak { border-color: var(--accent-weak-border); }
+
+  /* Ombres */
+  .shadow-token-sm { box-shadow: var(--shadow-sm); }
+  .shadow-token-md { box-shadow: var(--shadow-md); }
+  .shadow-token-lg { box-shadow: var(--shadow-lg); }
+
+  /* Verre (barre supérieure + overlays) */
+  .glass {
+    background-color: var(--glass-bg);
+    backdrop-filter: blur(10px) saturate(140%);
+    -webkit-backdrop-filter: blur(10px) saturate(140%);
+    border-color: var(--glass-border);
+  }
+
+  /* Étiquette technique discrète (petit label monospace) */
+  .eyebrow {
+    @apply font-mono text-[11px] uppercase tracking-[0.14em];
+    color: var(--fg-subtle);
+  }
+
+  /* Titre de carte. Même graphie que l'eyebrow — c'est la signature visuelle des
+     blocs — mais une couleur PLEINE et une graisse marquée : un titre annonce ce
+     qu'on va lire, il ne peut pas être plus pâle que le texte qu'il coiffe.
+     `.eyebrow` reste réservée aux étiquettes réellement secondaires (« Volet ① »,
+     « Pré-remplis depuis la mémoire d'analyse »). */
+  .card-title {
+    @apply font-mono text-[11px] uppercase tracking-[0.14em] font-semibold;
+    color: var(--fg);
+  }
+
+  /* Apparition douce au montage (sobre, respecte reduced-motion via le média ci-dessus) */
+  .reveal {
+    opacity: 0;
+    transform: translateY(8px);
+    animation: fadeUp var(--dur) ease-out forwards;
+  }
+  @keyframes fadeUp {
+    to { opacity: 1; transform: translateY(0); }
+  }
+
+  /* Squelette de chargement (shimmer discret) */
+  .skeleton {
+    position: relative;
+    overflow: hidden;
+    background-color: var(--skeleton-base);
+    border-radius: var(--radius-sm);
+  }
+  .skeleton::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    transform: translateX(-100%);
+    background: linear-gradient(
+      90deg,
+      transparent,
+      var(--skeleton-shine),
+      transparent
+    );
+    animation: shimmer 1.4s infinite;
+  }
+  @keyframes shimmer {
+    100% { transform: translateX(100%); }
+  }
+
+  /* =========================================================================
+     ALIAS DE COMPATIBILITÉ (transition douce)
+     Les pages actuelles (Home, Traitement, Univariée, Bivariée…) utilisent
+     encore l'ancienne nomenclature. On la garde le temps de restyler chaque
+     page (Phases 3-4), mais elle pointe désormais vers les NOUVEAUX tokens :
+     les pages prennent donc immédiatement la nouvelle palette, sans casser.
+     ====================================================================== */
+  .bg-app   { background-color: var(--bg); }
+  .bg-elev  { background-color: var(--surface); }
+  .bg-inset { background-color: var(--surface-2); }
+
+  .fg-default { color: var(--fg); }
+  .fg-muted   { color: var(--fg-muted); }
+  .fg-subtle  { color: var(--fg-subtle); }
+
+  .border-app    { border-color: var(--border); }
+  .border-strong { border-color: var(--border-strong); }
+
+  /* L'ancien "accent-pop" (vermillon/lime) devient l'accent bleu du projet */
+  .accent-pop    { color: var(--accent); }
+  .bg-accent-pop { background-color: var(--accent); }
+
+  .divider-hair   { border-top: 1px solid var(--border); }
+  .divider-strong { border-top: 1px solid var(--border-strong); }
+
+  /* Fond quadrillé discret (utilisé par l'ancienne page d'accueil) */
+  .bg-grid {
+    background-image:
+      linear-gradient(var(--grid-line) 1px, transparent 1px),
+      linear-gradient(90deg, var(--grid-line) 1px, transparent 1px);
+    background-size: 40px 40px;
+  }
+  .bg-grid-fine {
+    background-image:
+      linear-gradient(var(--grid-line) 1px, transparent 1px),
+      linear-gradient(90deg, var(--grid-line) 1px, transparent 1px);
+    background-size: 20px 20px;
+  }
+
+  /* =========================================================================
+     PHOTOGRAPHIE D'ARRIÈRE-PLAN (accueil, À propos)
+     -------------------------------------------------------------------------
+     Le calque couvre toute la section ; c'est le MASQUE qui sculpte la
+     lecture. Deux dégradés combinés (`mask-composite: intersect`) :
+
+       - HORIZONTAL, le principal : nul à gauche, où vivent le titre et le
+         paragraphe, plein à droite, où la page respire. L'image paraît ainsi
+         glisser sous le texte au lieu de s'arrêter net.
+         Le point de départ est ici PLUS À DROITE que dans l'application
+         spatiale (34 % au lieu de 18 %) : les titres de Time Series Studio
+         sont plus longs et empiétaient sur la photo.
+       - VERTICAL, correctif : atténué sous 66 % de la hauteur, pour préserver
+         le contraste du contenu qui court en bas de section.
+
+     La désaturation est PARTIELLE et délibérée : à `grayscale(1)`, la
+     végétation qui porte le mot « ISSEA » disparaît purement et simplement.
+
+     Remplacer `public/ISSEA.jpg` par un cliché de meilleure définition
+     n'exige aucun changement de code.
+     ====================================================================== */
+  .bg-issea {
+    background-image: url('/ISSEA.jpg');
+    background-repeat: no-repeat;
+    background-size: cover;
+    background-position: 60% 62%;
+    filter: grayscale(0.28) saturate(1.25);
+    opacity: 0.3;
+    -webkit-mask-image:
+      linear-gradient(to right, transparent 0%, transparent 34%,
+        rgba(0, 0, 0, 0.45) 58%, rgba(0, 0, 0, 0.85) 80%, #000 100%),
+      linear-gradient(to bottom, #000 0%, #000 66%,
+        rgba(0, 0, 0, 0.3) 80%, rgba(0, 0, 0, 0.28) 100%);
+    mask-image:
+      linear-gradient(to right, transparent 0%, transparent 34%,
+        rgba(0, 0, 0, 0.45) 58%, rgba(0, 0, 0, 0.85) 80%, #000 100%),
+      linear-gradient(to bottom, #000 0%, #000 66%,
+        rgba(0, 0, 0, 0.3) 80%, rgba(0, 0, 0, 0.28) 100%);
+    -webkit-mask-composite: source-in;
+    mask-composite: intersect;
+  }
+
+  /* En thème sombre, une image claire posée sur un fond sombre ressort bien
+     plus qu'en thème clair : l'opacité est abaissée pour un poids visuel égal.
+     Le sélecteur suit la convention de CE projet (classe `.dark` posée sur
+     <html> par ThemeContext), et non l'attribut data-theme d'autres bases. */
+  .dark .bg-issea {
+    opacity: 0.2;
+    filter: grayscale(0.4) saturate(1.15) contrast(0.9);
+  }
+}
+
+/* Barre de défilement discrète */
+::-webkit-scrollbar { width: 10px; height: 10px; }
+::-webkit-scrollbar-track { background: transparent; }
+::-webkit-scrollbar-thumb {
+  background: var(--border-strong);
+  border-radius: 8px;
+}
+::-webkit-scrollbar-thumb:hover { background: var(--fg-subtle); }
