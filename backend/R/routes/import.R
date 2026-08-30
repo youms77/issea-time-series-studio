@@ -15,111 +15,73 @@
 # ==============================================================================
 
 #* Upload d'un fichier (CSV ou Excel) — détection auto, aperçu, orientation
+#*
+#* Le corps de l'ingestion vit dans import_ingest_bytes() (import_helpers.R) :
+#* cette route ne fait plus que déballer le multipart. La route de démonstration
+#* appelle la MÊME fonction, ce qui garantit que les deux portes d'entrée de la
+#* plateforme se comportent à l'identique.
 #* @post /api/import/upload
 #* @parser multi
 #* @serializer unboxedJSON
 function(req, res) {
   body <- req$body
-  sid_in <- mp_text(body, "sid")
-  sheet_in <- mp_text(body, "sheet")
   f <- mp_file(body, "file")
-
   if (is.null(f)) {
     res$status <- 400
-    return(list(error = TRUE, message_fr = "Aucun fichier reçu."))
+    return(list(error = TRUE, message_fr = tr("import_no_file")))
   }
-  if (length(f$raw) > MAX_UPLOAD_BYTES) {
-    res$status <- 413
-    return(list(error = TRUE, message_fr = "Le fichier dépasse la taille maximale autorisée (50 Mo)."))
-  }
+  clean_for_json(import_ingest_bytes(
+    raw = f$raw, filename = f$filename,
+    sid_in = mp_text(body, "sid"), sheet = mp_text(body, "sheet"), res = res))
+}
 
-  ext <- tolower(tools::file_ext(f$filename))
-  if (!(ext %in% c("csv", "xlsx", "xls"))) {
-    res$status <- 400
-    return(list(error = TRUE,
-                message_fr = "Format non reconnu. Formats acceptés : CSV, Excel (.xlsx/.xls)."))
-  }
+# ==============================================================================
+# Jeux de démonstration
+# ------------------------------------------------------------------------------
+# « Essayer sans apporter ses données » : le fichier reste sur le serveur, et
+# l'ingestion passe par import_ingest_bytes(), donc par exactement le même
+# chemin qu'un dépôt manuel. La réponse a la même forme : le frontend réutilise
+# ses gestionnaires existants sans une ligne de plus.
+# ==============================================================================
 
-  # Session : réutilise si fournie et valide (nouvel import = donnée amont qui
-  # change -> invalidation en cascade si un import précédent était complet).
-  invalidated <- character(0)
-  sid <- sid_in
-  if (!is.null(sid) && session_exists(sid)) {
-    if (!is.null(ctx_get(sid)$meta$n_obs)) {
-      invalidated <- ctx_invalidate_downstream(sid, "import")
-    }
-    # Un AUTRE fichier arrive : les séries retenues, les métadonnées et tout ce
-    # que le magasin de session a dérivé de l'ancien jeu ne décrivent plus rien.
-    # Sans ceci, un fichier déposé puis abandonné avant la confirmation du
-    # calendrier laissait l'Exploration servir intégralement l'ancien jeu.
-    invalidated <- c(invalidated, ctx_reset_dataset(sid))
-    store_reset_dataset(sid)
-  } else {
-    sid <- new_session()
-  }
+#* Catalogue des jeux de démonstration disponibles sur ce serveur.
+#* Ne dépend d'aucune session.
+#* @get /api/import/demo-list
+#* @serializer unboxedJSON
+function() {
+  clean_for_json(list(datasets = demo_datasets_public()))
+}
 
-  if (ext == "csv") {
-    parsed <- tryCatch(read_csv_smart(f$raw), error = function(e) e)
-    if (inherits(parsed, "error")) {
-      res$status <- 400
-      return(list(error = TRUE,
-                  message_fr = paste0("Lecture du CSV impossible : ", conditionMessage(parsed))))
-    }
-    df <- parsed$df
-    store_set(sid, "import_filename", f$filename)
-    store_set(sid, "import_format", "csv")
-    store_set(sid, "import_detect", list(sep = parsed$sep, dec = parsed$dec, encoding = parsed$encoding))
-    store_set(sid, "import_raw_df", df)
-    store_set(sid, "import_working_df", df)
-    orientation <- guess_orientation(df)
-    store_set(sid, "import_orientation", orientation)
+#* Charge un jeu de démonstration comme s'il venait d'être déposé.
+#* @post /api/import/demo
+#* @serializer unboxedJSON
+function(req, res) {
+  body <- tryCatch(jsonlite::fromJSON(req$postBody), error = function(e) NULL)
+  id <- as.character(body$dataset_id %||% "")[1]
 
-    return(clean_for_json(list(
-      sid = sid, format = "csv", filename = f$filename,
-      detect = list(separator = parsed$sep, decimal = parsed$dec, encoding = parsed$encoding),
-      orientation_guess = orientation,
-      date_col_guess = guess_date_col(df),
-      preview = preview_of(df),
-      invalidated = as.list(invalidated)
-    )))
+  # LISTE BLANCHE : `id` est une clé de DEMO_DATASETS, jamais un chemin. Un id
+  # inconnu, ou un fichier absent du disque, donnent la même réponse.
+  path <- demo_dataset_path(id)
+  if (is.null(path)) {
+    res$status <- 404
+    return(clean_for_json(list(error = TRUE, message_fr = tr("import_demo_unknown"))))
   }
 
-  # Excel
-  parsed <- tryCatch(read_excel_smart(f$raw, ext = ext, sheet = sheet_in), error = function(e) e)
-  if (inherits(parsed, "error")) {
-    res$status <- 400
-    return(list(error = TRUE,
-                message_fr = paste0("Lecture du fichier Excel impossible : ", conditionMessage(parsed))))
+  raw <- tryCatch(readBin(path, "raw", n = file.size(path)), error = function(e) NULL)
+  if (is.null(raw)) {
+    res$status <- 500
+    return(clean_for_json(list(error = TRUE, message_fr = tr("import_demo_read_failed"))))
   }
 
-  store_set(sid, "import_filename", f$filename)
-  store_set(sid, "import_format", "excel")
-  store_set(sid, "import_sheets", parsed$sheets)
+  out <- import_ingest_bytes(
+    raw = raw, filename = DEMO_DATASETS[[id]]$file,
+    sid_in = body$sid, sheet = body$sheet %||% NULL, res = res)
+  if (isTRUE(out$error)) return(clean_for_json(out))
 
-  if (is.null(parsed$df)) {
-    # Feuille pas encore choisie : on renvoie la liste des feuilles seulement.
-    return(clean_for_json(list(
-      sid = sid, format = "excel", filename = f$filename,
-      sheets = as.list(parsed$sheets),
-      invalidated = as.list(invalidated)
-    )))
-  }
-
-  df <- parsed$df
-  store_set(sid, "import_sheet", parsed$sheet)
-  store_set(sid, "import_raw_df", df)
-  store_set(sid, "import_working_df", df)
-  orientation <- guess_orientation(df)
-  store_set(sid, "import_orientation", orientation)
-
-  clean_for_json(list(
-    sid = sid, format = "excel", filename = f$filename,
-    sheets = as.list(parsed$sheets), sheet = parsed$sheet,
-    orientation_guess = orientation,
-    date_col_guess = guess_date_col(df),
-    preview = preview_of(df),
-    invalidated = as.list(invalidated)
-  ))
+  # `demo` marque la provenance : le rapport final doit pouvoir dire que
+  # l'analyse porte sur un jeu de démonstration et non sur des données propres.
+  store_set(out$sid, "import_is_demo", id)
+  clean_for_json(c(out, list(demo = TRUE, dataset_id = id)))
 }
 
 #* Bascule un jeu large (Banque mondiale) vers le format long
@@ -133,18 +95,17 @@ function(req, res) {
 
   if (is.null(sid) || !session_exists(sid)) {
     res$status <- 404
-    return(list(error = TRUE,
-                message_fr = "Session introuvable ou expirée. Importez de nouveau votre fichier."))
+    return(list(error = TRUE, message_fr = tr("import_session_expired")))
   }
   df <- store_get(sid, "import_raw_df")
   if (is.null(df)) {
     res$status <- 400
-    return(list(error = TRUE, message_fr = "Aucune donnée importée pour cette session."))
+    return(list(error = TRUE, message_fr = tr("import_no_data")))
   }
   if (length(id_cols) == 0 || length(period_cols) == 0) {
     res$status <- 400
     return(list(error = TRUE,
-                message_fr = "Sélectionnez au moins une colonne d'identification et une colonne de période."))
+                message_fr = tr("import_select_id_period_cols")))
   }
 
   invalidated <- character(0)
@@ -158,14 +119,13 @@ function(req, res) {
   out <- tryCatch(pivot_wide_to_long(df, id_cols, period_cols), error = function(e) e)
   if (inherits(out, "error")) {
     res$status <- 400
-    return(list(error = TRUE, message_fr = paste0("Pivot impossible : ", conditionMessage(out))))
+    return(list(error = TRUE, message_fr = tr("import_pivot_failed", conditionMessage(out))))
   }
 
   store_set(sid, "import_working_df", out)
   store_set(sid, "import_pivot", list(id_cols = id_cols, period_cols = period_cols))
   ctx_log_decision(sid, "import",
-    sprintf("Pivot du format large vers le format long : %d série(s) identifiée(s) par %s.",
-            ncol(out) - 1, paste(id_cols, collapse = " + ")))
+    tr("import_decision_pivot", ncol(out) - 1, paste(id_cols, collapse = " + ")))
 
   clean_for_json(list(
     sid = sid,
@@ -195,27 +155,26 @@ function(req, res) {
 
   if (is.null(sid) || !session_exists(sid)) {
     res$status <- 404
-    return(list(error = TRUE,
-                message_fr = "Session introuvable ou expirée. Importez de nouveau votre fichier."))
+    return(list(error = TRUE, message_fr = tr("import_session_expired")))
   }
   df <- store_get(sid, "import_working_df")
   if (is.null(df)) {
     res$status <- 400
-    return(list(error = TRUE, message_fr = "Aucune donnée importée pour cette session."))
+    return(list(error = TRUE, message_fr = tr("import_no_data")))
   }
   if (is.null(date_col) || !(date_col %in% names(df))) {
     res$status <- 400
-    return(list(error = TRUE, message_fr = "Colonne de date invalide."))
+    return(list(error = TRUE, message_fr = tr("import_invalid_date_col")))
   }
   if (length(value_cols) == 0) {
     res$status <- 400
-    return(list(error = TRUE, message_fr = "Sélectionnez au moins une série à analyser."))
+    return(list(error = TRUE, message_fr = tr("import_select_series")))
   }
   missing_val <- setdiff(value_cols, names(df))
   if (length(missing_val) > 0) {
     res$status <- 400
     return(list(error = TRUE,
-                message_fr = paste0("Colonnes de série introuvables : ", paste(missing_val, collapse = ", "))))
+                message_fr = tr("import_series_cols_not_found", paste(missing_val, collapse = ", "))))
   }
 
   parsed <- parse_period_label(df[[date_col]], format = date_format)
@@ -224,7 +183,7 @@ function(req, res) {
   n_parsed <- sum(!is.na(dates))
   if (n_parsed == 0) {
     res$status <- 400
-    return(list(error = TRUE, message_fr = "Aucune date n'a pu être reconnue dans cette colonne."))
+    return(list(error = TRUE, message_fr = tr("import_no_date_recognized")))
   }
 
   err_idx <- which(is.na(dates))
@@ -238,7 +197,7 @@ function(req, res) {
   if (is.na(freq_code) || !(freq_code %in% names(FREQ_LABELS_FR))) {
     res$status <- 400
     return(list(error = TRUE,
-                message_fr = "La fréquence n'a pas pu être détectée automatiquement : indiquez-la manuellement."))
+                message_fr = tr("import_frequency_not_detected")))
   }
 
   keep <- !is.na(dates)
@@ -269,7 +228,7 @@ function(req, res) {
     frequency_detected = detected$code,
     frequency_detected_fr = detected$label_fr,
     frequency = freq_code,
-    frequency_fr = unname(FREQ_LABELS_FR[freq_code]),
+    frequency_fr = freq_label(freq_code),
     n_obs = n_obs, n_parsed = n_parsed, n_total = n_total,
     parse_errors = parse_errors,
     start = format(ord_dates[1], "%Y-%m-%d"),
@@ -300,13 +259,13 @@ function(req, res) {
   store_set(sid, "series_freq", freq_code)
   store_set(sid, "series_labels", labels)
 
-  filename <- store_get(sid, "import_filename") %||% "Jeu de données"
+  filename <- store_get(sid, "import_filename") %||% tr("import_dataset_fallback_label")
   # ctx_replace et NON ctx_set : ce dernier fusionne (modifyList), donc un
   # `test_mode` d'un import précédent survivait à `test_reserved = FALSE`.
   ctx_replace(sid, "meta", list(
     dataset_name = filename,
     frequency = freq_code,
-    frequency_fr = unname(FREQ_LABELS_FR[freq_code]),
+    frequency_fr = freq_label(freq_code),
     start = format(ord_dates[1], "%Y-%m-%d"),
     end = format(ord_dates[n_obs], "%Y-%m-%d"),
     n_obs = n_obs,
@@ -325,9 +284,9 @@ function(req, res) {
   ctx_replace(sid, "series", series_ctx)
   ctx_mark_visited(sid, "import")
   ctx_log_decision(sid, "import",
-    sprintf("Import configuré : %d série(s), fréquence %s, %d observations (%s → %s).",
-            length(value_cols), unname(FREQ_LABELS_FR[freq_code]), n_obs,
-            format(ord_dates[1], "%Y-%m-%d"), format(ord_dates[n_obs], "%Y-%m-%d")))
+    tr("import_decision_configured",
+       length(value_cols), freq_label(freq_code), n_obs,
+       format(ord_dates[1], "%Y-%m-%d"), format(ord_dates[n_obs], "%Y-%m-%d")))
 
   response$invalidated <- as.list(invalidated)
   response$journey <- journey_states(sid)
@@ -345,18 +304,17 @@ function(req, res) {
 
   if (is.null(sid) || !session_exists(sid)) {
     res$status <- 404
-    return(list(error = TRUE,
-                message_fr = "Session introuvable ou expirée. Importez de nouveau votre fichier."))
+    return(list(error = TRUE, message_fr = tr("import_session_expired")))
   }
   dates <- store_get(sid, "series_dates")
   if (is.null(dates)) {
     res$status <- 400
     return(list(error = TRUE,
-                message_fr = "Configurez d'abord le calendrier et les séries avant de réserver le jeu de test."))
+                message_fr = tr("import_configure_calendar_first")))
   }
   if (!(mode %in% c("none", "h_obs", "percent"))) {
     res$status <- 400
-    return(list(error = TRUE, message_fr = "Mode de réservation invalide."))
+    return(list(error = TRUE, message_fr = tr("import_invalid_reserve_mode")))
   }
 
   n_obs <- length(dates)
@@ -364,20 +322,19 @@ function(req, res) {
   if (mode == "h_obs") {
     if (is.na(value) || value < 1) {
       res$status <- 400
-      return(list(error = TRUE, message_fr = "Indiquez un nombre d'observations valide."))
+      return(list(error = TRUE, message_fr = tr("import_invalid_obs_count")))
     }
     h <- as.integer(round(value))
   } else if (mode == "percent") {
     if (is.na(value) || value <= 0 || value >= 100) {
       res$status <- 400
-      return(list(error = TRUE, message_fr = "Indiquez un pourcentage valide (entre 0 et 100)."))
+      return(list(error = TRUE, message_fr = tr("import_invalid_percent")))
     }
     h <- as.integer(round(n_obs * value / 100))
   }
   if (h >= n_obs) {
     res$status <- 400
-    return(list(error = TRUE,
-                message_fr = "Le jeu de test ne peut pas couvrir (ou dépasser) toute la série : réduisez sa taille."))
+    return(list(error = TRUE, message_fr = tr("import_test_set_too_large")))
   }
 
   prev_meta <- ctx_get(sid)$meta
@@ -394,9 +351,9 @@ function(req, res) {
   ctx_set(sid, "meta", updated_meta)
   ctx_log_decision(sid, "import",
     if (h > 0) {
-      sprintf("Jeu de test réservé : %d observation(s) (%s), à partir du %s.", h, mode, test_start)
+      tr("import_decision_test_reserved", h, mode, test_start)
     } else {
-      "Aucun jeu de test réservé (choix explicite)."
+      tr("import_decision_test_none")
     })
 
   clean_for_json(list(

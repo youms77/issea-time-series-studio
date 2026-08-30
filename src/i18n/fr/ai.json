@@ -1,0 +1,44 @@
+{
+  "card": {
+    "title": "Assistant",
+    "subtitleReady": "Facultatif · les résultats calculés font foi",
+    "subtitleUnavailable": "Facultatif · rédaction indisponible",
+    "tabAsk": "Poser une question",
+    "tabSocratic": "Approfondir",
+    "bankIntro": "Ces questions portent sur <b>votre</b> analyse et citent vos propres valeurs.",
+    "freeLabelWithBank": "Ou posez la vôtre :",
+    "freeLabelNoBank": "Posez votre question sur cette analyse :",
+    "freePlaceholder": "Pourquoi ma série est-elle TS alors que les autres sont DS ?",
+    "freeSubmit": "Demander",
+    "freeAnswerError": "La réponse n’a pas pu être obtenue.",
+    "notConfigured": "L'assistant n'est pas configuré sur ce serveur.",
+    "freeNeedsModel": "Une question libre a besoin du modèle pour être rédigée",
+    "freeNeedsModelWithBank": " ; les questions ci-dessus, non : elles reposent sur vos résultats et sur des fiches méthodologiques.",
+    "freeNeedsModelNoBank": ".",
+    "socraticGenerated": "Généré automatiquement, à considérer avec esprit critique.",
+    "socraticUnavailableTitle": "Rédaction automatique indisponible",
+    "socraticUnavailableBody": "Les questions pré-rédigées de l’onglet « {{tab}} » restent utilisables : elles s’appuient sur vos résultats et sur des fiches méthodologiques, pas sur un modèle de langue. Seules la question libre et cet onglet-ci en dépendent.",
+    "socraticIntro": "Générez des questions qui font réfléchir aux constats de cette étape, avant de passer à la suite.",
+    "socraticError": "La génération a échoué.",
+    "socraticGenerate": "Générer les questions"
+  },
+  "answer": {
+    "factsTitle": "Ce que dit votre analyse",
+    "answerTitle": "Réponse",
+    "answerGenerated": "Généré automatiquement à partir des éléments ci-dessus, à considérer avec esprit critique.",
+    "answerUnavailable": "La rédaction automatique n'est pas disponible. Les faits ci-dessus et la fiche ci-dessous répondent à la question.",
+    "noteShow": "Pour aller plus loin",
+    "noteHide": "Masquer la fiche méthodologique",
+    "sources": "Sources : {{sources}}"
+  },
+  "interpret": {
+    "button": "Interpréter avec l’assistant",
+    "title": "Interprétation",
+    "close": "Fermer",
+    "dialogLabel": "Interprétation de l’assistant",
+    "noSession": "Aucune session active.",
+    "error": "L'interprétation n'a pas pu être obtenue.",
+    "generated": "Généré automatiquement, à considérer avec esprit critique. Le résultat affiché ci-contre reste la source ; ce texte ne fait que l’expliquer.",
+    "empty": "L’assistant n’a rien renvoyé."
+  }
+}

@@ -25,7 +25,7 @@ plot_trend_fits <- function(df_series, df_fits, mode = "light") {
                        linewidth = 0.8, na.rm = TRUE) +
     ggplot2::scale_colour_manual(values = pal, name = NULL) +
     ggplot2::labs(x = NULL, y = NULL,
-                  caption = "Série préparée (gris) et tendances polynomiales ajustées (MCO).") +
+                  caption = tr_("stat_plot_cap_trend")) +
     theme_issea(mode) +
     ggplot2::theme(legend.position = "top")
 }
@@ -47,7 +47,7 @@ plot_seasonal_acf <- function(df, ci, seas_lags, mode = "light") {
                                  breaks = c(TRUE, FALSE),
                                  labels = c("Retard saisonnier", "Autre retard"), name = NULL) +
     ggplot2::labs(x = "Retard", y = "ACF",
-                  caption = "Une ACF encore forte aux retards saisonniers signale une saisonnalité stochastique.") +
+                  caption = tr_("stat_plot_cap_seasonal_acf")) +
     theme_issea(mode) +
     ggplot2::theme(legend.position = "top")
 }

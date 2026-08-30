@@ -29,6 +29,7 @@
    ========================================================================== */
 
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { useTranslation } from 'react-i18next'
 import { ImageOff, Download, ChevronDown } from 'lucide-react'
 import { useTheme } from '../../context/ThemeContext.jsx'
 import { asText } from '../../lib/normalize.js'
@@ -245,6 +246,7 @@ async function downloadPng(markup, name, background) {
 
 /* -------- Barre d'outils ------------------------------------------------------ */
 function DownloadMenu({ markup, name }) {
+  const { t } = useTranslation('common')
   const [open, setOpen] = useState(false)
   const ref = useRef(null)
 
@@ -271,7 +273,7 @@ function DownloadMenu({ markup, name }) {
         onClick={() => setOpen((v) => !v)}
         aria-haspopup="menu"
         aria-expanded={open}
-        title="Télécharger le graphique"
+        title={t('chart.download')}
         className={cn(
           'inline-flex items-center gap-1 px-1.5 py-1 rounded-token text-[11.5px] text-subtle',
           'hover:text-accent hover:bg-accent-weak transition-colors duration-token',
@@ -292,14 +294,14 @@ function DownloadMenu({ markup, name }) {
             onClick={() => { downloadSvg(markup, name); setOpen(false) }}
             className="w-full text-left px-3 py-1.5 text-[12.5px] text-muted hover:text-fg hover:bg-surface-2"
           >
-            Image SVG
+            {t('chart.svgImage')}
           </button>
           <button
             role="menuitem"
             onClick={() => { downloadPng(markup, name, surface); setOpen(false) }}
             className="w-full text-left px-3 py-1.5 text-[12.5px] text-muted hover:text-fg hover:bg-surface-2"
           >
-            Image PNG
+            {t('chart.pngImage')}
           </button>
         </div>
       )}
@@ -351,6 +353,7 @@ export default function ChartFrame({
   className = '',
   children = null,        // contenu additionnel sous le graphique
 }) {
+  const { t } = useTranslation('common')
   const { theme } = useTheme()
   const [ref, width] = useMeasuredWidth()
   const [fetched, setFetched] = useState(null)
@@ -396,7 +399,7 @@ export default function ChartFrame({
       onResultRef.current?.(res)
     } catch (e) {
       if (!signal?.cancelled) {
-        setError(e?.message || 'Le graphique n’a pas pu être généré.')
+        setError(e?.message || t('chart.renderFailed'))
         setFetched(null)
       }
     } finally {
@@ -440,7 +443,7 @@ export default function ChartFrame({
           <div>
             <EmptyIcon size={20} strokeWidth={1.7} className="mx-auto mb-2 text-subtle" />
             <p className="text-[13px] text-muted leading-relaxed max-w-sm">
-              {shownError || shownMessage || 'Aucun graphique disponible.'}
+              {shownError || shownMessage || t('chart.unavailable')}
             </p>
           </div>
         </div>

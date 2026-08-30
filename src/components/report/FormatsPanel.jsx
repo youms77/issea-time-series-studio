@@ -11,6 +11,7 @@
    pour éviter deux générations concurrentes sur la même session.
    ========================================================================== */
 
+import { useTranslation } from 'react-i18next'
 import { Download, FileCode2, FileType2, FileText, Sparkles } from 'lucide-react'
 import { Card, CardBody, Button, Badge, Alert } from '../shared/ui.jsx'
 import InfoPopover from '../shared/InfoPopover.jsx'
@@ -18,11 +19,13 @@ import reportInfo from '../../content/reportInfo.js'
 
 const ICONS = { html: FileCode2, docx: FileType2, pdf: FileText }
 
-function fmtSize(bytes) {
+/* Les unités sont des clés : « Ko » n'est pas « KB », et un rapport anglais
+   annoncerait sinon sa taille en français. */
+function fmtSize(bytes, t) {
   if (!Number.isFinite(bytes)) return null
-  if (bytes < 1024) return `${bytes} o`
-  if (bytes < 1024 * 1024) return `${Math.round(bytes / 1024)} Ko`
-  return `${(bytes / (1024 * 1024)).toFixed(1)} Mo`
+  if (bytes < 1024) return t('formats.sizeBytes', { n: bytes })
+  if (bytes < 1024 * 1024) return t('formats.sizeKb', { n: Math.round(bytes / 1024) })
+  return t('formats.sizeMb', { n: (bytes / (1024 * 1024)).toFixed(1) })
 }
 
 export default function FormatsPanel({
@@ -34,10 +37,12 @@ export default function FormatsPanel({
   downloading = null,
   disabled = false,
 }) {
+  const { t } = useTranslation('report')
+
   return (
     <div className="space-y-5">
       <div className="flex items-center justify-between gap-3">
-        <h3 className="text-[14px] font-semibold text-fg">Générer le rapport</h3>
+        <h3 className="text-[14px] font-semibold text-fg">{t('formats.title')}</h3>
         <InfoPopover entry={reportInfo.formats} />
       </div>
 
@@ -63,8 +68,8 @@ export default function FormatsPanel({
                 <div className="min-w-0 flex-1">
                   <div className="flex items-center gap-2 flex-wrap">
                     <span className="text-[14px] font-semibold text-fg">{f.label_fr}</span>
-                    {f.recommended && <Badge tone="accent">Recommandé</Badge>}
-                    {!f.available && <Badge tone="neutral">Indisponible</Badge>}
+                    {f.recommended && <Badge tone="accent">{t('formats.recommended')}</Badge>}
+                    {!f.available && <Badge tone="neutral">{t('formats.unavailable')}</Badge>}
                   </div>
                   <p className="text-[13px] text-muted leading-relaxed mt-1">{f.detail_fr}</p>
                 </div>
@@ -84,7 +89,7 @@ export default function FormatsPanel({
                     disabled={locked}
                     onClick={() => onBuild(f.id)}
                   >
-                    {ready ? 'Régénérer' : 'Générer le rapport'}
+                    {ready ? t('formats.rebuild') : t('formats.build')}
                   </Button>
 
                   {ready && (
@@ -95,23 +100,21 @@ export default function FormatsPanel({
                       loading={downloading === f.id}
                       onClick={() => onDownload(f.id)}
                     >
-                      Télécharger
+                      {t('formats.download')}
                     </Button>
                   )}
 
                   {ready && (
                     <span className="text-[12px] text-subtle tabular-nums">
                       {ready.filename}
-                      {fmtSize(ready.size_bytes) ? ` · ${fmtSize(ready.size_bytes)}` : ''}
+                      {fmtSize(ready.size_bytes, t) ? ` · ${fmtSize(ready.size_bytes, t)}` : ''}
                     </span>
                   )}
                 </div>
               )}
 
               {isBuilding && (
-                <p className="text-[12px] text-muted">
-                  Rendu des graphiques en cours ; cela peut prendre quelques secondes.
-                </p>
+                <p className="text-[12px] text-muted">{t('formats.buildingNote')}</p>
               )}
             </CardBody>
           </Card>

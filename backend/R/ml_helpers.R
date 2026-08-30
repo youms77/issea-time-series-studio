@@ -35,23 +35,34 @@
   if (is.null(sid) || !session_exists(sid)) {
     res$status <- 404
     return(list(err = list(error = TRUE,
-      message_fr = "Session introuvable ou expirée. Importez de nouveau vos données.")))
+      message_fr = tr_("ml_session_expired"))))
   }
   sp <- stationarity_prepared(sid)
   if (is.null(sp)) {
     res$status <- 400
     return(list(err = list(error = TRUE,
-      message_fr = "Aucune série préparée : terminez d'abord la Préparation puis la Stationnarisation avant le Machine Learning.")))
+      message_fr = tr_("ml_no_prepared"))))
   }
   s <- NULL
   if (need_series) {
     s <- as.character(body$series %||% "")[1]
     if (!(s %in% names(sp$values))) {
       res$status <- 400
-      return(list(err = list(error = TRUE, message_fr = "Série invalide ou absente.")))
+      return(list(err = list(error = TRUE, message_fr = tr_("ml_bad_series"))))
     }
   }
   list(sid = sid, sp = sp, series = s)
+}
+
+#' Libellé affiché d'un run ML, RELOCALISÉ à la lecture. `rec$meta$label_fr` a
+#' été figé dans la langue de la requête d'entraînement : le relire tel quel
+#' rendrait un nom français à une requête anglaise (et l'inverse). On repasse
+#' donc par le registre, seule source qui suive la langue courante ; le libellé
+#' stocké ne sert que de repli si le modèle a disparu du registre.
+.ml_run_label <- function(rec) {
+  m <- ml_registry_find(rec$model_id %||% rec$meta$model_id %||% "")
+  if (!is.null(m)) return(ml_model_localize(m)$label_fr)
+  rec$meta$label_fr %||% rec$model_id
 }
 
 #' Horizon du test réservé à l'import (cohérence de l'horizon de validation).
@@ -132,7 +143,7 @@ ml_build_matrix <- function(sid, sp, series, config) {
 
   if (min_i > n) {
     return(c(base, list(df = det[0, ], feature_cols = character(0), dropped = n,
-      error_fr = "Pas assez d'historique pour construire ne serait-ce qu'une ligne de features avec cette configuration (réduisez les retards ou la fenêtre glissante).")))
+      error_fr = tr_("ml_features_too_short"))))
   }
 
   idx <- min_i:n
@@ -156,21 +167,19 @@ ml_build_matrix <- function(sid, sp, series, config) {
 ml_feature_catalog <- function(full) {
   out <- list()
   add <- function(name, label) out[[length(out) + 1L]] <<- list(feature = name, label_fr = label)
-  for (k in full$lags) add(paste0("lag_", k),
-    sprintf("Retard %d : valeur de la série %d période(s) avant (strictement passée).", k, k))
-  if (full$seasonal_lag) add(paste0("lag_s", full$period),
-    sprintf("Retard saisonnier : valeur de la série %d période(s) avant (un cycle complet).", full$period))
-  add("roll_mean", sprintf("Moyenne mobile des %d valeurs passées (fenêtre glissante, exclut la valeur courante).", full$roll_window))
-  add("roll_sd", sprintf("Écart-type mobile des %d valeurs passées.", full$roll_window))
+  for (k in full$lags) add(paste0("lag_", k), tr_("ml_feat_lag", k, k))
+  if (full$seasonal_lag) add(paste0("lag_s", full$period), tr_("ml_feat_seasonal_lag", full$period))
+  add("roll_mean", tr_("ml_feat_roll_mean", full$roll_window))
+  add("roll_sd", tr_("ml_feat_roll_sd", full$roll_window))
   if (full$use_calendar) {
-    add("cal_sin", "Position dans le cycle saisonnier : encodage cyclique (sinus).")
-    add("cal_cos", "Position dans le cycle saisonnier : encodage cyclique (cosinus).")
+    add("cal_sin", tr_("ml_feat_cal_sin"))
+    add("cal_cos", tr_("ml_feat_cal_cos"))
   }
-  if (full$use_trend) add("trend", "Indice temporel (tendance) : rang de l'observation dans le train.")
+  if (full$use_trend) add("trend", tr_("ml_feat_trend"))
   for (j in seq_along(full$other_series)) add(full$other_cols[j],
-    sprintf("Retard 1 de « %s » (prédicteur exogène, retardé pour rester causal).", full$other_series[j]))
+    tr_("ml_feat_other_lag", full$other_series[j]))
   named <- vapply(out, function(x) x$feature, character(1))
-  for (dc in setdiff(full$feature_cols, named)) add(dc, "Indicatrice de rupture/atypique confirmée (mémoire d'analyse).")
+  for (dc in setdiff(full$feature_cols, named)) add(dc, tr_("ml_feat_dummy"))
   out
 }
 
@@ -254,7 +263,7 @@ ml_fit <- function(model_id, train_df, feature_cols, params) {
 
   } else if (model_id == "lstm") {
     ml_fit_lstm(X, y, params)
-  } else stop("Modèle ML inconnu.")
+  } else stop(tr_("ml_unknown_model"))
 }
 
 ml_predict <- function(model_id, fitobj, row, feature_cols) {
@@ -269,7 +278,7 @@ ml_predict <- function(model_id, fitobj, row, feature_cols) {
     nd <- as.data.frame(x); colnames(nd) <- fitobj$col_names
     as.numeric(stats::predict(fitobj$fit, data = nd)$predictions)
   } else if (model_id == "lstm") ml_predict_lstm(fitobj, x)
-  else stop("Modèle ML inconnu.")
+  else stop(tr_("ml_unknown_model"))
 }
 
 #' Importance des variables (adaptée au moteur) ; liste vide si non disponible.
@@ -351,8 +360,7 @@ ml_rolling_origin_cv <- function(full, model_id, params, cv_spec, res) {
   df <- full$df; n <- nrow(df)
   if (n < 15L) {
     res$status <- 400
-    return(list(err = list(error = TRUE, message_fr =
-      "Pas assez d'observations après construction des features pour une validation croisée fiable. Réduisez les retards ou la fenêtre glissante.")))
+    return(list(err = list(error = TRUE, message_fr = tr_("ml_cv_too_few_rows"))))
   }
   h <- suppressWarnings(as.integer(cv_spec$horizon %||% NA))
   if (is.na(h) || h < 1L) h <- max(1L, full$period)
@@ -365,9 +373,8 @@ ml_rolling_origin_cv <- function(full, model_id, params, cv_spec, res) {
   last_origin <- n - h
   if (last_origin < initial) {
     res$status <- 400
-    return(list(err = list(error = TRUE, message_fr = sprintf(
-      "Pas assez d'observations pour au moins une origine de validation avec cet horizon (h = %d) : %d ligne(s) de features, fenêtre initiale %d. Réduisez l'horizon, les retards ou la fenêtre glissante.",
-      h, n, initial))))
+    return(list(err = list(error = TRUE,
+      message_fr = tr_("ml_cv_no_origin", h, n, initial))))
   }
   origins <- seq(initial, last_origin, by = step)
 
@@ -380,8 +387,8 @@ ml_rolling_origin_cv <- function(full, model_id, params, cv_spec, res) {
     fit <- tryCatch(ml_fit(model_id, train_df, full$feature_cols, params), error = function(e) e)
     if (inherits(fit, "error")) {
       res$status <- 400
-      return(list(err = list(error = TRUE, message_fr = sprintf(
-        "L'entraînement a échoué à l'origine %s : %s", as.character(full$dates[orig_idx]), conditionMessage(fit)))))
+      return(list(err = list(error = TRUE, message_fr = tr_("ml_cv_fit_failed",
+        as.character(full$dates[orig_idx]), conditionMessage(fit)))))
     }
 
     y_hist <- full$y[seq_len(orig_idx)]
@@ -432,13 +439,13 @@ ml_aggregate_metrics <- function(folds) {
 
 #' Libellé FR compact de la spécification estimée (affiché en tête des résultats).
 ml_spec_fr <- function(model_id, label_fr, params, n_features) {
-  if (model_id == "xgboost") sprintf("%s : %s arbres, profondeur %s, η=%s (%d variables)",
+  if (model_id == "xgboost") tr_("ml_spec_xgboost",
     label_fr, params$nrounds, params$max_depth, params$eta, n_features)
-  else if (model_id == "lightgbm") sprintf("%s : %s arbres, %s feuilles, taux %s (%d variables)",
+  else if (model_id == "lightgbm") tr_("ml_spec_lightgbm",
     label_fr, params$num_iterations, params$num_leaves, params$learning_rate, n_features)
-  else if (model_id == "random_forest") sprintf("%s : %s arbres (%d variables)",
+  else if (model_id == "random_forest") tr_("ml_spec_random_forest",
     label_fr, params$num_trees, n_features)
-  else if (model_id == "lstm") sprintf("%s : état caché %s, %s itérations (%d variables en entrée)",
+  else if (model_id == "lstm") tr_("ml_spec_lstm",
     label_fr, params$hidden_size, params$epochs, n_features)
   else label_fr
 }

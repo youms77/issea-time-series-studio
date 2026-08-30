@@ -8,6 +8,7 @@
    ========================================================================== */
 
 import { useCallback, useEffect, useState } from 'react'
+import { useTranslation } from 'react-i18next'
 import { Wand2, Check } from 'lucide-react'
 import { useTheme } from '../../context/ThemeContext.jsx'
 import { Section, Card, Button, Alert, Badge, Select, Label, Input } from '../shared/ui.jsx'
@@ -19,7 +20,12 @@ import { stationarityInfo } from '../../content/stationarityInfo.js'
 import { asText } from '../../lib/normalize.js'
 import { api } from '../../lib/api.js'
 
+// Valeurs d'ENUM de nature saisonnière : partagées avec le volet ②, jamais
+// traduites ; leur libellé affiché vit dans `seasonality.natures`.
+const NATURES = ['déterministe', 'stochastique']
+
 export default function VoletMiseEnStationnarite({ sid, series, active, onActive, statusByName, onChanged }) {
+  const { t } = useTranslation('stationarity')
   const { theme } = useTheme()
   const [row, setRow] = useState(null)
   const [breaks, setBreaks] = useState([])
@@ -76,7 +82,7 @@ export default function VoletMiseEnStationnarite({ sid, series, active, onActive
       onChanged?.()
       load()
     } catch (e) {
-      setError(e?.message || "L'application n'a pas abouti.")
+      setError(e?.message || t('makestat.applyError'))
     } finally {
       setApplying(false)
     }
@@ -101,36 +107,38 @@ export default function VoletMiseEnStationnarite({ sid, series, active, onActive
   const confirmedBreaks = breaks.filter((b) => b.verdict === 'confirmée')
   const excludedBreaks = breaks.filter((b) => b.verdict === 'écartée')
   const seasNature = row?.seasonality_nature_temporal?.value
+  const natureLabel = (v) => (NATURES.includes(v) ? t(`seasonality.natures.${v}`) : v)
+  const kindLabel = (k) => (k === 'trend' ? t('makestat.kindTrend') : t('makestat.kindLevel'))
 
   return (
     <Section
-      eyebrow="Volet" title="Mise en stationnarité"
-      subtitle="Le plan découle directement du verdict : on retire une tendance déterministe (TS) ou l'on différencie (DS). Deux traitements distincts, jamais cumulés sur la même composante."
+      eyebrow={t('makestat.eyebrow')} title={t('makestat.title')}
+      subtitle={t('makestat.subtitle')}
     >
       <PrepareSeriesChips series={series} active={active} onChange={onActive} statusByName={statusByName} />
 
-      {error && <div className="mb-4"><Alert tone="danger" title="Mise en stationnarité">{error}</Alert></div>}
+      {error && <div className="mb-4"><Alert tone="danger" title={t('makestat.errorTitle')}>{error}</Alert></div>}
 
       <Card className="p-5">
         <div className="flex items-center gap-2 mb-3">
-          <h3 className="text-[14px] font-semibold text-fg flex-1">Plan de mise en stationnarité</h3>
+          <h3 className="text-[14px] font-semibold text-fg flex-1">{t('makestat.planTitle')}</h3>
           <InfoPopover entry={stationarityInfo.detrend_vs_diff} />
         </div>
 
         {!concl ? (
-          <Alert tone="warning" title="Verdict manquant">
-            Lancez d'abord la stratégie séquentielle au volet ③ : le plan en découle.
+          <Alert tone="warning" title={t('makestat.missingVerdictTitle')}>
+            {t('makestat.missingVerdictBody')}
           </Alert>
         ) : (
           <>
             <div className="flex flex-wrap items-center gap-2 mb-3">
               <Badge tone={method === 'difference' ? 'warning' : method === 'detrend' ? 'accent' : 'success'}>
-                {method === 'difference' ? 'Différenciation (DS)' : method === 'detrend' ? 'Détrendage (TS)' : 'Aucun (déjà stationnaire)'}
+                {method === 'difference' ? t('makestat.badgeDifference') : method === 'detrend' ? t('makestat.badgeDetrend') : t('makestat.badgeNone')}
               </Badge>
               {method === 'detrend' && row?.trend_form?.form_fr && (
-                <Badge tone="neutral">tendance {row.trend_form.form_fr.toLowerCase()}</Badge>
+                <Badge tone="neutral">{t('makestat.badgeTrend', { form: String(row.trend_form.form_fr).toLowerCase() })}</Badge>
               )}
-              {seasNature && <Badge tone="neutral">saisonnalité {seasNature}</Badge>}
+              {seasNature && <Badge tone="neutral">{t('makestat.badgeSeasonality', { nature: natureLabel(seasNature) })}</Badge>}
             </div>
 
             {/* Le plan est PROPOSÉ, pas imposé. Il découle du verdict de racine
@@ -140,23 +148,23 @@ export default function VoletMiseEnStationnarite({ sid, series, active, onActive
                 plutôt que de n'offrir que « assumer la stationnarité ». */}
             <div className="grid gap-3 sm:grid-cols-[minmax(0,15rem)_repeat(2,minmax(0,7rem))] sm:items-end">
               <div>
-                <Label htmlFor="method">Traitement</Label>
+                <Label htmlFor="method">{t('makestat.methodLabel')}</Label>
                 <Select id="method" value={method}
                         onChange={(e) => setOverride((o) => ({ ...o, method: e.target.value }))}>
-                  <option value="difference">Différenciation (série DS)</option>
-                  <option value="detrend">Détrendage (série TS)</option>
-                  <option value="none">Aucun (déjà stationnaire)</option>
+                  <option value="difference">{t('makestat.optDifference')}</option>
+                  <option value="detrend">{t('makestat.optDetrend')}</option>
+                  <option value="none">{t('makestat.optNone')}</option>
                 </Select>
               </div>
               {method === 'difference' && (
                 <>
                   <div>
-                    <Label htmlFor="dord" hint="Après la saisonnière.">d ordinaire</Label>
+                    <Label htmlFor="dord" hint={t('makestat.dOrdinaryHint')}>{t('makestat.dOrdinaryLabel')}</Label>
                     <Input id="dord" type="number" min={0} max={2} value={dOrder}
                            onChange={(e) => setOverride((o) => ({ ...o, d: Number(e.target.value) }))} />
                   </div>
                   <div>
-                    <Label htmlFor="dsea" hint="0 si pas de saison.">D saisonnière</Label>
+                    <Label htmlFor="dsea" hint={t('makestat.dSeasonalHint')}>{t('makestat.dSeasonalLabel')}</Label>
                     <Input id="dsea" type="number" min={0} max={2} value={dSeasonal}
                            onChange={(e) => setOverride((o) => ({ ...o, D: Number(e.target.value) }))} />
                   </div>
@@ -164,7 +172,7 @@ export default function VoletMiseEnStationnarite({ sid, series, active, onActive
               )}
               {method === 'detrend' && (
                 <div>
-                  <Label htmlFor="deg" hint="1 linéaire, 2 quadratique.">Degré</Label>
+                  <Label htmlFor="deg" hint={t('makestat.degreeHint')}>{t('makestat.degreeLabel')}</Label>
                   <Input id="deg" type="number" min={1} max={3} value={degree}
                          onChange={(e) => setOverride((o) => ({ ...o, degree: Number(e.target.value) }))} />
                 </div>
@@ -174,30 +182,29 @@ export default function VoletMiseEnStationnarite({ sid, series, active, onActive
             <ul className="mt-3 text-[13px] text-muted space-y-1.5 leading-relaxed">
               {method === 'difference' && (
                 <>
-                  <li>• Différence saisonnière <span className="font-mono text-fg">D = {dSeasonal}</span> {seasNature === 'stochastique' ? '(saisonnalité stochastique)' : '(saisonnalité déterministe ou absente)'}</li>
-                  <li>• Différence ordinaire <span className="font-mono text-fg">d = {dOrder}</span>, appliquée après la saisonnière</li>
+                  <li>{t('makestat.bulletSeasonalDiffBefore')}<span className="font-mono text-fg">D = {dSeasonal}</span> {seasNature === 'stochastique' ? t('makestat.bulletSeasonalDiffStoch') : t('makestat.bulletSeasonalDiffDet')}</li>
+                  <li>{t('makestat.bulletOrdinaryDiffBefore')}<span className="font-mono text-fg">d = {dOrder}</span>{t('makestat.bulletOrdinaryDiffAfter')}</li>
                 </>
               )}
               {method === 'detrend' && (
                 <>
-                  <li>• Détrendage MCO de degré <span className="font-mono text-fg">{degree}</span> {row?.trend_form?.form_fr ? `(forme retenue au volet ① : ${row.trend_form.form_fr.toLowerCase()})` : ''}</li>
-                  {seasNature === 'déterministe' && <li>• Dummies saisonniers (saisonnalité déterministe)</li>}
-                  <li>• Indicatrices des ruptures <span className="text-[var(--success)]">confirmées</span> incluses dans la régression</li>
+                  <li>{t('makestat.bulletDetrendBefore')}<span className="font-mono text-fg">{degree}</span> {row?.trend_form?.form_fr ? t('makestat.bulletDetrendForm', { form: String(row.trend_form.form_fr).toLowerCase() }) : ''}</li>
+                  {seasNature === 'déterministe' && <li>{t('makestat.bulletSeasonalDummies')}</li>}
+                  <li>{t('makestat.bulletBreakDummiesBefore')}<span className="text-[var(--success)]">{t('makestat.bulletBreakDummiesEm')}</span>{t('makestat.bulletBreakDummiesAfter')}</li>
                 </>
               )}
-              {method === 'none' && <li>• Série déjà stationnaire : simple centrage.</li>}
+              {method === 'none' && <li>{t('makestat.bulletNone')}</li>}
             </ul>
 
             {modified && (
               <div className="mt-3 flex flex-wrap items-center gap-2">
-                <Badge tone="warning">plan modifié</Badge>
+                <Badge tone="warning">{t('makestat.planModified')}</Badge>
                 <span className="text-[12px] text-subtle">
-                  Vous vous écartez de ce que le verdict de racine unitaire suggérait ; ce choix
-                  sera journalisé comme le vôtre.
+                  {t('makestat.planModifiedNote')}
                 </span>
                 <button type="button" onClick={() => setOverride({})}
                         className="text-[12px] text-accent hover:underline">
-                  revenir au plan proposé
+                  {t('makestat.backToPlan')}
                 </button>
               </div>
             )}
@@ -206,18 +213,18 @@ export default function VoletMiseEnStationnarite({ sid, series, active, onActive
             {(confirmedBreaks.length > 0 || excludedBreaks.length > 0) && (
               <div className="mt-4 grid sm:grid-cols-2 gap-3">
                 <div className="rounded-token border border-border p-3">
-                  <div className="eyebrow mb-1.5">Incluses (confirmées)</div>
+                  <div className="eyebrow mb-1.5">{t('makestat.includedTitle')}</div>
                   {confirmedBreaks.length === 0
-                    ? <p className="text-[12px] text-subtle">Aucune.</p>
+                    ? <p className="text-[12px] text-subtle">{t('makestat.none')}</p>
                     : <ul className="space-y-1">{confirmedBreaks.map((b) => (
                         <li key={b.date} className="text-[12.5px] text-fg font-mono flex items-center gap-1.5">
-                          <Check size={12} className="text-[var(--success)]" /> {b.date} ({b.kind === 'trend' ? 'tendance' : 'niveau'})
+                          <Check size={12} className="text-[var(--success)]" /> {t('makestat.breakLine', { date: b.date, kind: kindLabel(b.kind) })}
                         </li>))}</ul>}
                 </div>
                 <div className="rounded-token border border-border p-3 opacity-70">
-                  <div className="eyebrow mb-1.5">Écartées (non utilisées)</div>
+                  <div className="eyebrow mb-1.5">{t('makestat.excludedTitle')}</div>
                   {excludedBreaks.length === 0
-                    ? <p className="text-[12px] text-subtle">Aucune.</p>
+                    ? <p className="text-[12px] text-subtle">{t('makestat.none')}</p>
                     : <ul className="space-y-1">{excludedBreaks.map((b) => (
                         <li key={b.date} className="text-[12.5px] text-subtle font-mono line-through">{b.date}</li>))}</ul>}
                 </div>
@@ -225,7 +232,7 @@ export default function VoletMiseEnStationnarite({ sid, series, active, onActive
             )}
 
             <div className="mt-4 flex items-center gap-3">
-              <Button icon={Wand2} loading={applying} onClick={apply}>Appliquer la mise en stationnarité</Button>
+              <Button icon={Wand2} loading={applying} onClick={apply}>{t('makestat.applyButton')}</Button>
               {result && <span className="text-[13px] text-[var(--success)]">{result.verdict_fr}</span>}
             </div>
 
@@ -236,7 +243,7 @@ export default function VoletMiseEnStationnarite({ sid, series, active, onActive
               <div className="mt-4">
                 <SvgFrame svg={result.svg} height={300} name="serie_stationnarisee" aspect={0.55} />
                 <p className="mt-2 text-[12px] text-subtle">
-                  {result.n_before} points avant · {result.n_after} points après.
+                  {t('makestat.pointsBeforeAfter', { before: result.n_before, after: result.n_after })}
                 </p>
               </div>
             )}

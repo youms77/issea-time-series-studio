@@ -13,10 +13,12 @@
    ========================================================================== */
 
 import { useState } from 'react'
+import { useTranslation } from 'react-i18next'
 import { CircleSlash, ChevronDown } from 'lucide-react'
 import { cn } from './ui.jsx'
 
 export default function HiddenVoletsNote({ hidden }) {
+  const { t } = useTranslation()
   const [open, setOpen] = useState(false)
   if (!hidden || hidden.length === 0) return null
 
@@ -31,7 +33,7 @@ export default function HiddenVoletsNote({ hidden }) {
       >
         <CircleSlash size={13} strokeWidth={1.8} className="shrink-0" />
         <span>
-          {hidden.length > 1 ? 'Volets sans objet pour ce jeu' : 'Volet sans objet pour ce jeu'}
+          {hidden.length > 1 ? t('hiddenVolets.manyLabel') : t('hiddenVolets.oneLabel')}
           {' : '}
           {names}
         </span>
@@ -50,7 +52,7 @@ export default function HiddenVoletsNote({ hidden }) {
             </p>
           ))}
           <p className="text-[12px] text-subtle">
-            Le rapport final le signalera comme sans objet, jamais comme une lacune.
+            {t('hiddenVolets.reportNote')}
           </p>
         </div>
       )}

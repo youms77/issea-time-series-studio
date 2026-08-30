@@ -8,6 +8,7 @@
    ========================================================================== */
 
 import { useEffect, useMemo, useState } from 'react'
+import { useTranslation } from 'react-i18next'
 import { ChevronDown, Lock, CheckCircle2, AlertTriangle, FlaskConical } from 'lucide-react'
 import { Card, CardHeader, CardBody, Alert, Input, Select, Badge, cn } from '../shared/ui.jsx'
 import InfoPopover from '../shared/InfoPopover.jsx'
@@ -58,6 +59,7 @@ function ParamField({ p, value, onChange }) {
 }
 
 export default function ModelPicker({ registry, modelId, onModelChange, params, onParamsChange, presetId, onPresetChange }) {
+  const { t } = useTranslation('ml')
   const models = useMemo(() => asArray(registry?.models), [registry])
   const model = useMemo(() => models.find((m) => m.id === modelId) || null, [models, modelId])
   const [showAdv, setShowAdv] = useState(false)
@@ -80,7 +82,7 @@ export default function ModelPicker({ registry, modelId, onModelChange, params, 
 
   return (
     <Card>
-      <CardHeader>Choix du modèle</CardHeader>
+      <CardHeader>{t('model.title')}</CardHeader>
       <CardBody className="space-y-4">
         <div className="flex gap-2.5 overflow-x-auto pb-1">
           {models.map((m) => {
@@ -90,7 +92,7 @@ export default function ModelPicker({ registry, modelId, onModelChange, params, 
                 className={cn('shrink-0 text-left rounded-token-md border px-3.5 py-2.5 min-w-[170px] max-w-[230px] transition-all duration-token',
                   active ? 'border-[var(--accent)] bg-accent-weak shadow-token-sm' : 'border-border bg-surface hover:border-border-strong',
                   !m.available && 'opacity-55 cursor-not-allowed')}
-                title={m.available ? '' : (m.unavailable_reason_fr || 'Indisponible')}>
+                title={m.available ? '' : (m.unavailable_reason_fr || t('model.unavailable'))}>
                 <div className="flex items-center gap-1.5">
                   <span className={cn('text-[13px] font-medium', active ? 'text-accent' : 'text-fg')}>{m.label_fr}</span>
                   {!m.available && <Lock size={12} strokeWidth={2} className="text-subtle" />}
@@ -102,9 +104,9 @@ export default function ModelPicker({ registry, modelId, onModelChange, params, 
         </div>
 
         {!model ? (
-          <Alert tone="info">Aucun modèle disponible.</Alert>
+          <Alert tone="info">{t('model.none')}</Alert>
         ) : !model.available ? (
-          <Alert tone="warning" title="Modèle indisponible sur le serveur">{model.unavailable_reason_fr}</Alert>
+          <Alert tone="warning" title={t('model.unavailableTitle')}>{model.unavailable_reason_fr}</Alert>
         ) : (
           <>
             {/* Hypothèses et limites : présentes, mais repliées. Affichées d'un
@@ -118,14 +120,14 @@ export default function ModelPicker({ registry, modelId, onModelChange, params, 
                   className="inline-flex items-center gap-1.5 text-[12.5px] text-muted hover:text-fg"
                 >
                   <ChevronDown size={14} className={cn('transition-transform', showHyp && 'rotate-180')} />
-                  Ce que « {model.label_fr} » suppose et ce qu'il ne sait pas faire
+                  {t('model.hypothesesToggle', { model: model.label_fr })}
                 </button>
                 {INFO_FOR_MODEL[modelId] && <InfoPopover entry={INFO_FOR_MODEL[modelId]} />}
               </div>
               {showHyp && (
                 <div className="grid grid-cols-1 md:grid-cols-2 gap-4 mt-3.5">
                   <div>
-                    <div className="eyebrow mb-1.5">Hypothèses</div>
+                    <div className="eyebrow mb-1.5">{t('model.hypotheses')}</div>
                     <ul className="space-y-1.5">
                       {asArray(model.hypotheses_fr).map((hh, i) => (
                         <li key={i} className="flex items-start gap-2 text-[12.5px] text-muted leading-snug">
@@ -135,7 +137,7 @@ export default function ModelPicker({ registry, modelId, onModelChange, params, 
                     </ul>
                   </div>
                   <div>
-                    <div className="eyebrow mb-1.5">Limites</div>
+                    <div className="eyebrow mb-1.5">{t('model.limits')}</div>
                     <ul className="space-y-1.5">
                       {asArray(model.limits_fr).map((ll, i) => (
                         <li key={i} className="flex items-start gap-2 text-[12.5px] text-muted leading-snug">
@@ -149,7 +151,7 @@ export default function ModelPicker({ registry, modelId, onModelChange, params, 
             </div>
 
             <div>
-              <div className="eyebrow mb-2">Préréglage</div>
+              <div className="eyebrow mb-2">{t('model.preset')}</div>
               <div className="flex gap-2">
                 {asArray(model.presets).map((p) => (
                   <button key={p.id} onClick={() => applyPreset(p.id)}
@@ -158,7 +160,7 @@ export default function ModelPicker({ registry, modelId, onModelChange, params, 
                     {p.label_fr}
                   </button>
                 ))}
-                {presetId && <Badge tone="accent">appliqué</Badge>}
+                {presetId && <Badge tone="accent">{t('model.presetApplied')}</Badge>}
               </div>
             </div>
 
@@ -170,7 +172,7 @@ export default function ModelPicker({ registry, modelId, onModelChange, params, 
             {advanced.length > 0 && (
               <div>
                 <button onClick={() => setShowAdv((v) => !v)} className="inline-flex items-center gap-1.5 text-[12.5px] text-muted hover:text-fg">
-                  <ChevronDown size={14} className={cn('transition-transform', showAdv && 'rotate-180')} /> Paramètres avancés
+                  <ChevronDown size={14} className={cn('transition-transform', showAdv && 'rotate-180')} /> {t('model.advancedParams')}
                 </button>
                 {showAdv && (
                   <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-x-5 gap-y-3 mt-3">

@@ -10,14 +10,20 @@
 FREQ_UNIT_FR <- c(annual = "an(s)", quarterly = "trimestre(s)", monthly = "mois",
                   weekly = "semaine(s)", daily = "jour(s)")
 
-CYCLE_LABELS <- list(
+CYCLE_LABELS_FR <- list(
   monthly   = c("Jan","Fév","Mar","Avr","Mai","Jun","Jul","Aoû","Sep","Oct","Nov","Déc"),
   quarterly = c("T1","T2","T3","T4")
 )
+CYCLE_LABELS_EN <- list(
+  monthly   = c("Jan","Feb","Mar","Apr","May","Jun","Jul","Aug","Sep","Oct","Nov","Dec"),
+  quarterly = c("Q1","Q2","Q3","Q4")
+)
 
-#' Étiquettes de position de cycle pour une fréquence donnée.
+#' Étiquettes de position de cycle pour une fréquence donnée, dans la langue
+#' de la requête en cours.
 cycle_labels_for <- function(freq, period) {
-  CYCLE_LABELS[[freq]] %||% as.character(seq_len(period))
+  tbl <- if (identical(lang_get(), "en")) CYCLE_LABELS_EN else CYCLE_LABELS_FR
+  tbl[[freq]] %||% as.character(seq_len(period))
 }
 
 # ---- 1. Courbe(s) de série (couleur, log, points, moyenne mobile, plage) ------
@@ -94,8 +100,8 @@ plot_series <- function(df_long, tr, opts, mode = "light") {
       ggplot2::annotate("segment", x = t0, xend = t0, y = -Inf, yend = Inf,
                         colour = tk$fg_subtle, linewidth = 0.4, linetype = "22") +
       ggplot2::annotate("text", x = t0, y = Inf,
-                        label = sprintf(" test réservé · %s → %s",
-                                        format(t0, "%m/%Y"), format(t1, "%m/%Y")),
+                        label = tr_("explore_test_reserved_annotation",
+                                    format(t0, "%m/%Y"), format(t1, "%m/%Y")),
                         hjust = 0, vjust = 1.4, size = 2.9, colour = tk$fg_subtle)
   }
 
@@ -111,8 +117,8 @@ plot_series <- function(df_long, tr, opts, mode = "light") {
         ggplot2::geom_point(data = last, ggplot2::aes(x = date, y = value),
                             colour = col, size = 1.9, na.rm = TRUE) +
         ggplot2::geom_text(data = last, ggplot2::aes(x = date, y = value),
-                           label = format(round(last$value, 1), big.mark = " ",
-                                          decimal.mark = ",", trim = TRUE),
+                           label = { mk <- lang_marks(); format(round(last$value, 1), big.mark = mk$big,
+                                          decimal.mark = mk$dec, trim = TRUE) },
                            hjust = -0.25, vjust = 0.5, size = 3, colour = col,
                            fontface = "bold", na.rm = TRUE)
     }
@@ -125,7 +131,7 @@ plot_series <- function(df_long, tr, opts, mode = "light") {
   p <- p +
     scale_x_date_issea(tr$freq, expand_right = if (single) 0.08 else 0.02) +
     scale_y_num_issea() +
-    ggplot2::labs(x = NULL, y = if (log_on) "log(valeur)" else NULL) +
+    ggplot2::labs(x = NULL, y = if (log_on) tr_("explore_axis_log_value") else NULL) +
     theme_issea(mode)
   if (!single) p <- p + ggplot2::theme(legend.position = "top")
   p
@@ -157,7 +163,7 @@ plot_buys_ballot <- function(points, mode = "light") {
   p +
     ggplot2::scale_x_continuous(breaks = scales::breaks_pretty(n = 5),
                                 expand = ggplot2::expansion(mult = c(0.05, 0.10))) +
-    ggplot2::labs(x = "Moyenne du cycle (année)", y = "Écart-type du cycle") +
+    ggplot2::labs(x = tr_("explore_axis_cycle_mean"), y = tr_("explore_axis_cycle_sd")) +
     theme_issea(mode)
 }
 
@@ -209,7 +215,7 @@ plot_decomposition <- function(dec, mode = "light") {
     ggplot2::geom_line(colour = tk$accent, linewidth = 0.5, na.rm = TRUE) +
     ggplot2::facet_grid(panel ~ ., scales = "free_y", space = "free_y", switch = "y") +
     ggplot2::labs(x = NULL, y = NULL,
-                  caption = "Chaque composante a son propre axe vertical : les amplitudes ne se comparent pas d'un panneau à l'autre.") +
+                  caption = tr_("explore_decomp_caption")) +
     theme_issea(mode) +
     ggplot2::theme(
       strip.placement = "outside",
@@ -236,7 +242,7 @@ plot_seasonal_profile <- function(df, labels, mode = "light") {
                        colour = tk$warning, linewidth = 0.7) +
     ggplot2::geom_point(data = means, ggplot2::aes(x = cyclef, y = value),
                         colour = tk$warning, size = 1.8) +
-    ggplot2::labs(x = NULL, y = "Valeur détrendée") +
+    ggplot2::labs(x = NULL, y = tr_("explore_axis_detrended")) +
     theme_issea(mode)
 }
 
@@ -262,16 +268,17 @@ plot_seasonal_spaghetti <- function(df, labels, mode = "light", n_edge = 5L) {
     last_y <- utils::tail(years, n_edge)
     df <- df[df$year %in% c(first_y, last_y), , drop = FALSE]
     df$groupe <- ifelse(df$year %in% first_y,
-                        sprintf("%d premières années", n_edge),
-                        sprintf("%d dernières années", n_edge))
-    lv <- c(sprintf("%d premières années", n_edge), sprintf("%d dernières années", n_edge))
+                        tr_("explore_first_years", n_edge),
+                        tr_("explore_last_years", n_edge))
+    lv <- c(tr_("explore_first_years", n_edge), tr_("explore_last_years", n_edge))
     df$groupe <- factor(df$groupe, levels = lv)
     cols <- stats::setNames(c(tk$info, tk$danger), lv)
-    subtitle <- sprintf("Années %d-%d et %d-%d, sur %d années disponibles.",
+    subtitle <- tr_("explore_spaghetti_subtitle",
                         min(first_y), max(first_y), min(last_y), max(last_y), n_y)
   } else {
-    df$groupe <- factor("Toutes les années")
-    cols <- stats::setNames(tk$accent, "Toutes les années")
+    all_years_lbl <- tr_("explore_all_years")
+    df$groupe <- factor(all_years_lbl)
+    cols <- stats::setNames(tk$accent, all_years_lbl)
     subtitle <- NULL
   }
 
@@ -323,7 +330,7 @@ plot_correlogram <- function(df, ci, mode = "light", kind = "ACF", period = NULL
     ggplot2::scale_fill_manual(values = c(`FALSE` = tk$fg_muted, `TRUE` = tk$accent),
                                guide = "none") +
     ggplot2::scale_x_continuous(breaks = scales::breaks_pretty(n = 6)) +
-    ggplot2::labs(x = "Retard", y = kind) +
+    ggplot2::labs(x = tr_("explore_axis_lag"), y = kind) +
     theme_issea(mode)
 }
 
@@ -337,7 +344,7 @@ plot_acf_pacf <- function(df, ci, mode = "light", annotations = character(0), la
     ggplot2::geom_hline(yintercept = 0, colour = tk$fg_subtle, linewidth = 0.35) +
     ggplot2::geom_col(fill = tk$fg_muted, width = 0.62) +
     ggplot2::facet_wrap(~type, nrow = 1) +
-    ggplot2::labs(x = "Retard", y = NULL) +
+    ggplot2::labs(x = tr_("explore_axis_lag"), y = NULL) +
     theme_issea(mode)
 }
 
@@ -356,6 +363,6 @@ plot_comovement <- function(df, mode = "light", freq = "annual") {
     ggplot2::geom_line(linewidth = 0.75) +
     ggplot2::scale_colour_manual(values = cols, name = NULL) +
     scale_x_date_issea(freq = freq) +
-    ggplot2::labs(x = NULL, y = "Base 100") +
+    ggplot2::labs(x = NULL, y = tr_("explore_axis_base100")) +
     theme_issea(mode) + ggplot2::theme(legend.position = "top")
 }

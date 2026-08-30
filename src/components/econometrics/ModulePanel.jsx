@@ -23,6 +23,7 @@
    ========================================================================== */
 
 import { useCallback, useEffect, useMemo, useState } from 'react'
+import { useTranslation } from 'react-i18next'
 import {
   Play, FlaskConical, ChevronDown, Lock, CheckCircle2, Sparkles,
 } from 'lucide-react'
@@ -56,6 +57,7 @@ function defaultsFromSchema(model) {
 export default function ModulePanel({
   sid, module, moduleTabs, seriesList, theme, initialSelection, recommendations, onRunCreated,
 }) {
+  const { t } = useTranslation('econometrics')
   const models = useMemo(() => asArray(module?.models), [module])
   const isMulti = module?.id === 'multivarie'
   const isVol = module?.id === 'volatilite'
@@ -170,7 +172,7 @@ export default function ModulePanel({
         include_dummies: [...checked], theme, ...dims,
       })
       setRun(r); onRunCreated?.()
-    } catch (e) { setEstError(e?.message || "L'estimation a échoué.") }
+    } catch (e) { setEstError(e?.message || t('panel.estimateError')) }
     finally { setEstimating(false) }
   }
 
@@ -185,7 +187,7 @@ export default function ModulePanel({
     return asArray(hit?.reasons_fr)
   }, [recommendations, modelId])
 
-  if (!models.length) return <Alert tone="info">Aucun modèle dans ce module.</Alert>
+  if (!models.length) return <Alert tone="info">{t('panel.noModelInModule')}</Alert>
 
   // Numérotation : le module sans pré-tests en compte une de moins.
   const n = (k) => (hasPretests ? ['①', '②', '③', '④', '⑤'] : ['①', null, '②', '③', '④'])[k]
@@ -195,7 +197,7 @@ export default function ModulePanel({
       {/* ------------------------------------------------------------------ ① */}
       <section className="space-y-5">
         <SectionHead
-          n={n(0)} title="Choix du modèle"
+          n={n(0)} title={t('panel.s1Title')}
           aside={INFO_FOR_MODEL[modelId] ? <InfoPopover entry={INFO_FOR_MODEL[modelId]} /> : null}
         />
 
@@ -217,7 +219,7 @@ export default function ModulePanel({
                   on ? 'border-[var(--accent)] bg-accent-weak shadow-token-sm' : 'border-border bg-surface hover:border-border-strong',
                   !m.available && 'opacity-55 cursor-not-allowed',
                 )}
-                title={m.available ? '' : (m.unavailable_reason_fr || 'Indisponible')}
+                title={m.available ? '' : (m.unavailable_reason_fr || t('panel.unavailable'))}
               >
                 <div className="flex items-center gap-1.5">
                   <span className={cn('text-[13px] font-medium leading-snug', on ? 'text-accent' : 'text-fg')}>
@@ -231,7 +233,7 @@ export default function ModulePanel({
         </div>
 
         {model && !model.available && (
-          <Alert tone="warning" title="Modèle indisponible sur le serveur">{model.unavailable_reason_fr}</Alert>
+          <Alert tone="warning" title={t('panel.unavailableTitle')}>{model.unavailable_reason_fr}</Alert>
         )}
 
         {model && <ModelDescription model={model} reasons={recoReasons} />}
@@ -241,11 +243,9 @@ export default function ModulePanel({
       {hasPretests && (
         <section className="space-y-5">
           <SectionHead
-            n={n(1)} title={isVol ? 'Pré-tests : y a-t-il un effet ARCH ?' : 'Pré-tests : retard et cointégration'}
-            subtitle={isVol
-              ? "Modéliser une variance conditionnelle n'a de sens que si elle bouge. Ce test le vérifie avant que vous n'estimiez."
-              : "Le nombre de retards et l'existence d'une relation de long terme décident entre VAR et VECM."}
-            aside={pretesting ? <span className="text-[12px] text-subtle">calcul…</span> : null}
+            n={n(1)} title={isVol ? t('panel.s2TitleVol') : t('panel.s2TitleMulti')}
+            subtitle={isVol ? t('panel.s2SubtitleVol') : t('panel.s2SubtitleMulti')}
+            aside={pretesting ? <span className="text-[12px] text-subtle">{t('panel.computing')}</span> : null}
           />
           {pretest?.error && <Alert tone="danger">{pretest.message_fr}</Alert>}
           {pretest?.headline_fr && (
@@ -262,7 +262,7 @@ export default function ModulePanel({
           )}
           {asArray(pretest?.info?.lag_selection?.table).length > 0 && (
             <Card>
-              <CardHeader>Critères par retard</CardHeader>
+              <CardHeader>{t('panel.lagCriteria')}</CardHeader>
               <CardBody>
                 <DataGrid dense maxHeight={220}
                   columns={[{ key: 'p', label: 'p', type: 'numeric' }, { key: 'AIC', label: 'AIC', type: 'numeric' },
@@ -273,7 +273,7 @@ export default function ModulePanel({
             </Card>
           )}
           {!pretest && !pretesting && (
-            <Alert tone="info">Sélectionnez {isMulti ? 'au moins deux séries' : 'une série'} pour lancer les pré-tests.</Alert>
+            <Alert tone="info">{t('panel.pretestPrompt', { what: isMulti ? t('panel.atLeastTwoSeries') : t('panel.oneSeries') })}</Alert>
           )}
         </section>
       )}
@@ -281,12 +281,12 @@ export default function ModulePanel({
       {/* ------------------------------------------------------------------ ③ */}
       <section className="space-y-5">
         <SectionHead
-          n={n(2)} title="Configurer"
-          subtitle="Les valeurs sont pré-remplies depuis votre mémoire d'analyse : ordres d et D, indicatrices des ruptures confirmées. Ajustez si vous avez une raison de le faire."
+          n={n(2)} title={t('panel.s3Title')}
+          subtitle={t('panel.s3Subtitle')}
         />
 
         <Card>
-          <CardHeader>{isMulti ? 'Séries (au moins deux)' : 'Série'}</CardHeader>
+          <CardHeader>{isMulti ? t('panel.seriesCardMulti') : t('panel.seriesCardSingle')}</CardHeader>
           <CardBody>
             <div className="flex flex-wrap gap-2">
               {seriesList.map((s) => {
@@ -308,15 +308,15 @@ export default function ModulePanel({
             </div>
             {isMulti && series.length < 2 && (
               <p className="text-[12px] text-subtle mt-2.5">
-                Sélectionnez au moins deux séries : un modèle multivarié décrit un système.
+                {t('panel.needTwoSeries')}
               </p>
             )}
           </CardBody>
         </Card>
 
         <Card>
-          <CardHeader aside={<span className="text-subtle">Pré-remplis depuis la mémoire d’analyse</span>}>
-            Paramètres
+          <CardHeader aside={<span className="text-subtle">{t('panel.prefilledAside')}</span>}>
+            {t('panel.paramsTitle')}
           </CardHeader>
           <CardBody className="space-y-4">
             <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-x-5 gap-y-3">
@@ -326,7 +326,7 @@ export default function ModulePanel({
 
             {dummies.length > 0 && (
               <div className="pt-1">
-                <div className="eyebrow mb-2">Indicatrices du contexte (variables explicatives)</div>
+                <div className="eyebrow mb-2">{t('panel.dummiesEyebrow')}</div>
                 <div className="flex flex-wrap gap-2">
                   {dummies.map((d) => {
                     const on = checked.has(d.id)
@@ -346,7 +346,7 @@ export default function ModulePanel({
             {advanced.length > 0 && (
               <div>
                 <button onClick={() => setShowAdv((v) => !v)} className="inline-flex items-center gap-1.5 text-[12.5px] text-muted hover:text-fg">
-                  <ChevronDown size={14} className={cn('transition-transform', showAdv && 'rotate-180')} /> Paramètres avancés
+                  <ChevronDown size={14} className={cn('transition-transform', showAdv && 'rotate-180')} /> {t('panel.advancedParams')}
                 </button>
                 {showAdv && (
                   <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-x-5 gap-y-3 mt-3">
@@ -368,43 +368,42 @@ export default function ModulePanel({
         <div ref={probeRef} className="h-0" aria-hidden="true" />
 
         <SectionHead
-          n={n(3)} title="Estimer & résultats"
-          subtitle="L'estimation porte sur le TRAIN seul. Aucune métrique de test n'apparaît ici : la comparaison honnête a lieu à l'étape 7."
+          n={n(3)} title={t('panel.s4Title')}
+          subtitle={t('panel.s4Subtitle')}
         />
 
         {isVol && pretest && archPlausible === false && (
-          <Alert tone="warning" title="Effet ARCH peu marqué">
-            Le pré-test ne détecte pas d’effet ARCH net. Vous pouvez estimer à titre exploratoire, mais l’intérêt d’un
-            modèle de volatilité est limité ici. (Aucun blocage : la décision reste vôtre.)
+          <Alert tone="warning" title={t('panel.archWeakTitle')}>
+            {t('panel.archWeakBody')}
           </Alert>
         )}
 
         <div className="flex flex-wrap items-center gap-3">
           <Button icon={Play} onClick={estimate} loading={estimating} disabled={!canEstimate}>
-            {run ? 'Ré-estimer' : 'Estimer le modèle'}
+            {run ? t('panel.reestimate') : t('panel.estimate')}
           </Button>
           <span className="text-[12.5px] text-subtle">
-            {model?.label_fr} · {series.join(', ') || 'aucune série'}
+            {model?.label_fr} · {series.join(', ') || t('panel.noSeries')}
           </span>
           {estError && <span className="text-[12.5px] text-[var(--danger)]">{estError}</span>}
         </div>
 
         {run ? <ResultsSection run={run} /> : (
-          <Alert tone="info">Lancez l'estimation pour voir les coefficients, les critères d'information et l'ajustement.</Alert>
+          <Alert tone="info">{t('panel.estimatePrompt')}</Alert>
         )}
       </section>
 
       {/* ------------------------------------------------------------------ ⑤ */}
       <section className="space-y-5">
         <SectionHead
-          n={n(4)} title="Diagnostics des résidus"
-          subtitle="Un modèle n'est crédible que si ses hypothèses tiennent. Un avertissement n'empêche jamais de continuer : il éclaire une limite à garder en tête."
+          n={n(4)} title={t('panel.s5Title')}
+          subtitle={t('panel.s5Subtitle')}
           aside={<InfoPopover entry={econometricsInfo.hypotheses_validation} />}
         />
         {run?.run_id ? (
           <DiagnosticsSection sid={sid} runId={run.run_id} theme={theme} onStatus={() => onRunCreated?.()} />
         ) : (
-          <Alert tone="info">Estimez d'abord un modèle : les diagnostics portent sur ses résidus.</Alert>
+          <Alert tone="info">{t('panel.diagnosticsPrompt')}</Alert>
         )}
       </section>
     </div>
@@ -413,10 +412,11 @@ export default function ModulePanel({
 
 /* En-tête de section : le numéro, une phrase au plus, et le ⓘ. */
 function SectionHead({ n, title, subtitle, aside }) {
+  const { t } = useTranslation('econometrics')
   return (
     <div className="flex items-start gap-3">
       <div className="min-w-0 flex-1">
-        <span className="eyebrow">Section {n}</span>
+        <span className="eyebrow">{t('panel.sectionLabel', { n })}</span>
         <h2 className="text-[17px] font-semibold text-fg leading-snug mt-0.5">{title}</h2>
         {subtitle && <p className="text-[13px] text-muted leading-relaxed mt-1.5 max-w-3xl">{subtitle}</p>}
       </div>
@@ -429,13 +429,14 @@ function SectionHead({ n, title, subtitle, aside }) {
    endroit et en entier. Les cartes ne portent plus que le nom — une description
    coupée par « … » dans une carte de hauteur fixe ne renseignait personne. */
 function ModelDescription({ model, reasons }) {
+  const { t } = useTranslation('econometrics')
   const hyp = asArray(model.hypotheses_fr)
   const pre = asArray(model.prerequisites_fr)
   const rs = asArray(reasons)
   return (
     <Card>
       <CardHeader aside={model.engine ? <span className="font-mono text-subtle">{model.engine}</span> : null}>
-        Description du modèle
+        {t('panel.descTitle')}
       </CardHeader>
       <CardBody className="space-y-5">
         <div>
@@ -448,7 +449,7 @@ function ModelDescription({ model, reasons }) {
         {rs.length > 0 && (
           <div className="rounded-token bg-accent-weak px-3.5 py-3" style={{ borderLeft: '3px solid var(--accent)' }}>
             <div className="flex items-center gap-1.5 text-[12px] font-medium text-accent mb-1.5">
-              <Sparkles size={13} strokeWidth={1.9} /> Pourquoi ce modèle vous est recommandé
+              <Sparkles size={13} strokeWidth={1.9} /> {t('panel.whyRecommended')}
             </div>
             <ul className="space-y-1">
               {rs.map((r, i) => (
@@ -464,7 +465,7 @@ function ModelDescription({ model, reasons }) {
           <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
             {hyp.length > 0 && (
               <div>
-                <div className="eyebrow mb-2">Hypothèses du modèle</div>
+                <div className="eyebrow mb-2">{t('panel.modelHypotheses')}</div>
                 <ul className="space-y-1.5">
                   {hyp.map((h, i) => (
                     <li key={i} className="flex items-start gap-2 text-[12.5px] text-muted leading-snug">
@@ -476,7 +477,7 @@ function ModelDescription({ model, reasons }) {
             )}
             {pre.length > 0 && (
               <div>
-                <div className="eyebrow mb-2">Prérequis</div>
+                <div className="eyebrow mb-2">{t('panel.prerequisites')}</div>
                 <ul className="space-y-1.5">
                   {pre.map((p, i) => (
                     <li key={i} className="flex items-start gap-2 text-[12.5px] text-muted leading-snug">
@@ -490,7 +491,7 @@ function ModelDescription({ model, reasons }) {
         )}
 
         {model.scale_fr && (
-          <p className="text-[12px] text-subtle pt-1 border-t border-border">Estimé sur : {model.scale_fr}</p>
+          <p className="text-[12px] text-subtle pt-1 border-t border-border">{t('panel.estimatedOn', { scale: model.scale_fr })}</p>
         )}
       </CardBody>
     </Card>

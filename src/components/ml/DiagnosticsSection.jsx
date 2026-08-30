@@ -6,6 +6,7 @@
    ========================================================================== */
 
 import { useEffect, useState } from 'react'
+import { useTranslation } from 'react-i18next'
 import { ShieldCheck } from 'lucide-react'
 import { Card, CardHeader, CardBody, Button, Alert } from '../shared/ui.jsx'
 import TestCard from '../shared/TestCard.jsx'
@@ -17,6 +18,7 @@ import { api } from '../../lib/api.js'
 import { asArray } from './util.js'
 
 export default function DiagnosticsSection({ sid, runId, theme }) {
+  const { t } = useTranslation('ml')
   const [status, setStatus] = useState('idle') // idle | loading | done
   const [data, setData] = useState(null)
   const [error, setError] = useState(null)
@@ -45,7 +47,7 @@ export default function DiagnosticsSection({ sid, runId, theme }) {
       const r = await api.ml.diagnostics({ sid, run_id: runId, theme, ...dims })
       setData(r); setStatus('done')
     } catch (e) {
-      setError(e?.message || 'Le calcul des diagnostics a échoué.')
+      setError(e?.message || t('diagnostics.errorFallback'))
       setStatus('idle')
     }
   }
@@ -55,7 +57,7 @@ export default function DiagnosticsSection({ sid, runId, theme }) {
 
   return (
     <Card>
-      <CardHeader aside={<InfoPopover entry={mlInfo.cv_diagnostics} />}>Diagnostics de la validation glissante</CardHeader>
+      <CardHeader aside={<InfoPopover entry={mlInfo.cv_diagnostics} />}>{t('diagnostics.title')}</CardHeader>
       <CardBody className="space-y-4">
         {/* Sonde de mesure : même grille que les graphiques à venir, donc même
             largeur de colonne — mais toujours montée et de hauteur nulle. Elle
@@ -68,12 +70,9 @@ export default function DiagnosticsSection({ sid, runId, theme }) {
 
         {status !== 'done' && (
           <div className="flex items-center justify-between gap-4 flex-wrap">
-            <p className="text-[13px] text-muted leading-relaxed max-w-xl">
-              Examine les erreurs de prévision à un pas cumulées sur toutes les origines : structure temporelle résiduelle,
-              dégradation dans le temps, biais global.
-            </p>
+            <p className="text-[13px] text-muted leading-relaxed max-w-xl">{t('diagnostics.intro')}</p>
             <Button icon={ShieldCheck} variant="secondary" loading={status === 'loading'} onClick={verify}>
-              Calculer les diagnostics
+              {t('diagnostics.compute')}
             </Button>
           </div>
         )}
@@ -82,16 +81,16 @@ export default function DiagnosticsSection({ sid, runId, theme }) {
         {status === 'done' && data && (
           <>
             {data.degradation && (
-              <Alert tone="warning" title="Dégradation dans le temps">{data.degradation_fr}</Alert>
+              <Alert tone="warning" title={t('diagnostics.degradationTitle')}>{data.degradation_fr}</Alert>
             )}
             {!data.degradation && <Alert tone="success">{data.degradation_fr}</Alert>}
 
             {tests.length > 0 && (
               <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
-                {tests.map((t) => (
-                  <TestCard key={t.id} testId={t.id} name={t.label_fr} h0={t.h0_fr} h1={t.h1_fr}
-                    stats={asArray(t.stats)} pValue={t.p_value == null || !isFinite(t.p_value) ? null : t.p_value}
-                    reject={t.reject} verdict={t.message_fr} />
+                {tests.map((tst) => (
+                  <TestCard key={tst.id} testId={tst.id} name={tst.label_fr} h0={tst.h0_fr} h1={tst.h1_fr}
+                    stats={asArray(tst.stats)} pValue={tst.p_value == null || !isFinite(tst.p_value) ? null : tst.p_value}
+                    reject={tst.reject} verdict={tst.message_fr} />
                 ))}
               </div>
             )}
@@ -99,16 +98,16 @@ export default function DiagnosticsSection({ sid, runId, theme }) {
             {(svgs.resid_acf || svgs.errors_by_origin || svgs.pred_vs_observed) && (
               <div className="grid grid-cols-1 lg:grid-cols-2 gap-5 pt-1">
                 {svgs.resid_acf && (
-                  <figure><figcaption className="text-[12px] text-muted mb-1.5">ACF des erreurs à un pas</figcaption>
+                  <figure><figcaption className="text-[12px] text-muted mb-1.5">{t('diagnostics.residAcf')}</figcaption>
                     <SvgFrame svg={svgs.resid_acf} height={220} /></figure>)}
                 {svgs.errors_by_origin && (
-                  <figure><figcaption className="text-[12px] text-muted mb-1.5">Erreur (RMSE) par origine</figcaption>
+                  <figure><figcaption className="text-[12px] text-muted mb-1.5">{t('diagnostics.errorsByOrigin')}</figcaption>
                     <SvgFrame svg={svgs.errors_by_origin} height={220} /></figure>)}
                 {svgs.pred_vs_observed && (
-                  <figure><figcaption className="text-[12px] text-muted mb-1.5">Prédit vs observé (h = 1)</figcaption>
+                  <figure><figcaption className="text-[12px] text-muted mb-1.5">{t('diagnostics.predVsObserved')}</figcaption>
                     <SvgFrame svg={svgs.pred_vs_observed} height={220} /></figure>)}
                 {!svgs.resid_acf && (
-                  <p className="text-[12px] text-subtle self-center">ACF non calculée (moins de 8 origines de validation).</p>
+                  <p className="text-[12px] text-subtle self-center">{t('diagnostics.acfSkipped')}</p>
                 )}
               </div>
             )}

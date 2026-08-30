@@ -19,6 +19,7 @@
    ========================================================================== */
 
 import { useEffect, useState } from 'react'
+import { useTranslation } from 'react-i18next'
 import { CheckCircle2, Play, ShieldQuestion, ArrowDown10 } from 'lucide-react'
 import { Section, Card, Button, Alert, Badge } from '../shared/ui.jsx'
 import InfoPopover from '../shared/InfoPopover.jsx'
@@ -33,7 +34,11 @@ const fmt = (x, d = 3) => (x == null || !isFinite(x) ? '—' : Number(x).toFixed
 /* Le rejet est un bon signe pour ADF et PP (H0 = racine unitaire), un mauvais
    pour les KPSS (H0 = stationnarité). Le backend le dit, on ne le redevine pas ;
    `good_when_reject` peut manquer sur une réponse ancienne, d'où le repli. */
+// ALIAS `tt` dans tout ce fichier : `t` y désigne déjà un TEST (paramètre de
+// TestRow, puis `const t = result?.tests`). Nommer la fonction de traduction `t`
+// la masquerait — même piège que `tr` (les données d'entraînement) côté R.
 function TestRow({ label, t, fallbackGood = true }) {
+  const { t: tt } = useTranslation('stationarity')
   if (!t) return null
   const good = typeof t.good_when_reject === 'boolean' ? t.good_when_reject : fallbackGood
   const favourable = t.reject === true ? good : t.reject === false ? !good : null
@@ -45,7 +50,7 @@ function TestRow({ label, t, fallbackGood = true }) {
       <td className="py-2.5 px-3 text-right font-mono tabular-nums text-fg">{fmt(t.stat)}</td>
       <td className="py-2.5 px-3 text-right font-mono tabular-nums text-muted">{fmt(t.cv5)}</td>
       <td className="py-2.5 pl-3">
-        <Badge tone={tone}>{t.reject ? 'H0 rejetée' : 'H0 non rejetée'}</Badge>
+        <Badge tone={tone}>{t.reject ? tt('validation.h0Rejected') : tt('validation.h0NotRejected')}</Badge>
       </td>
     </tr>
   )
@@ -64,6 +69,7 @@ function SpecHead({ children }) {
 }
 
 export default function VoletValidation({ sid, series, active, onActive, statusByName, onChanged }) {
+  const { t: tt } = useTranslation('stationarity')
   // Une rupture confirmée change la LECTURE du désaccord entre ADF et KPSS :
   // c'est le biais de Perron, pas un mystère. On lit donc le contexte.
   const [hasConfirmedBreak, setHasConfirmedBreak] = useState(false)
@@ -99,7 +105,7 @@ export default function VoletValidation({ sid, series, active, onActive, statusB
       setResult(r)
       onChanged?.()
     } catch (e) {
-      setError(e?.message || "La validation n'a pas abouti.")
+      setError(e?.message || tt('validation.runError'))
     } finally {
       setRunning(false)
     }
@@ -112,7 +118,7 @@ export default function VoletValidation({ sid, series, active, onActive, statusB
       setAssumed(true)
       onChanged?.()
     } catch (e) {
-      setError(e?.message || "La décision n'a pas abouti.")
+      setError(e?.message || tt('validation.assumeError'))
     } finally {
       setAssuming(false)
     }
@@ -142,7 +148,7 @@ export default function VoletValidation({ sid, series, active, onActive, statusB
       setAssumed(false)
       onChanged?.()
     } catch (e) {
-      setError(e?.message || "La différenciation imposée n'a pas abouti.")
+      setError(e?.message || tt('validation.forceError'))
     } finally {
       setForcing(false)
     }
@@ -154,44 +160,44 @@ export default function VoletValidation({ sid, series, active, onActive, statusB
 
   return (
     <Section
-      eyebrow="Volet" title="Validation croisée"
-      subtitle="Des tests aux hypothèses nulles opposées, donc complémentaires. Chacun est lu contre celui qui teste la même forme déterministe : c'est leur concordance, appariement par appariement, qui dit si la série est vraiment devenue stationnaire."
+      eyebrow={tt('validation.eyebrow')} title={tt('validation.title')}
+      subtitle={tt('validation.subtitle')}
     >
       <PrepareSeriesChips series={series} active={active} onChange={onActive} statusByName={statusByName} />
 
-      {error && <div className="mb-4"><Alert tone="danger" title="Validation">{error}</Alert></div>}
+      {error && <div className="mb-4"><Alert tone="danger" title={tt('validation.errorTitle')}>{error}</Alert></div>}
 
       <Card className="p-5">
         <div className="flex items-center gap-2 mb-3">
-          <h3 className="text-[14px] font-semibold text-fg flex-1">ADF · KPSS · Phillips-Perron</h3>
+          <h3 className="text-[14px] font-semibold text-fg flex-1">{tt('validation.cardTitle')}</h3>
           <InfoPopover entry={stationarityInfo.adf_kpss_pp_concordance} />
         </div>
 
         {!result ? (
-          <Button icon={Play} loading={running} onClick={run}>Lancer la validation</Button>
+          <Button icon={Play} loading={running} onClick={run}>{tt('validation.runButton')}</Button>
         ) : (
           <>
             <div className="overflow-x-auto">
               <table className="w-full text-[12.5px] border-collapse">
                 <thead>
                   <tr className="text-subtle text-left border-b border-border">
-                    <th className="py-2 pr-3 font-medium">Test</th>
+                    <th className="py-2 pr-3 font-medium">{tt('validation.colTest')}</th>
                     <th className="py-2 px-3 font-medium">H0</th>
-                    <th className="py-2 px-3 font-medium text-right">Statistique</th>
-                    <th className="py-2 px-3 font-medium text-right">Seuil 5 %</th>
-                    <th className="py-2 pl-3 font-medium">Résultat</th>
+                    <th className="py-2 px-3 font-medium text-right">{tt('validation.colStat')}</th>
+                    <th className="py-2 px-3 font-medium text-right">{tt('validation.colCv5')}</th>
+                    <th className="py-2 pl-3 font-medium">{tt('validation.colResult')}</th>
                   </tr>
                 </thead>
                 <tbody>
-                  <SpecHead>Constante seule : stationnarité de niveau</SpecHead>
+                  <SpecHead>{tt('validation.specLevel')}</SpecHead>
                   <TestRow label="ADF" t={t?.adf} />
                   <TestRow label="Phillips-Perron" t={t?.pp} />
-                  <TestRow label="KPSS (niveau)" t={t?.kpss_mu} fallbackGood={false} />
+                  <TestRow label={tt('validation.kpssLevel')} t={t?.kpss_mu} fallbackGood={false} />
 
-                  <SpecHead>Constante + tendance : stationnarité autour d’une tendance</SpecHead>
+                  <SpecHead>{tt('validation.specTrend')}</SpecHead>
                   <TestRow label="ADF" t={t?.adf_trend} />
                   <TestRow label="Phillips-Perron" t={t?.pp_trend} />
-                  <TestRow label="KPSS (tendance)" t={t?.kpss_tau} fallbackGood={false} />
+                  <TestRow label={tt('validation.kpssTrend')} t={t?.kpss_tau} fallbackGood={false} />
                 </tbody>
               </table>
             </div>
@@ -206,10 +212,10 @@ export default function VoletValidation({ sid, series, active, onActive, statusB
 
             <div className="mt-4 flex flex-wrap items-center gap-3 rounded-token bg-surface-2 px-4 py-3">
               <CheckCircle2 size={16} strokeWidth={2} className="text-accent" />
-              <span className="text-[13px] font-medium text-fg">Verdict :</span>
+              <span className="text-[13px] font-medium text-fg">{tt('validation.verdictLabel')}</span>
               {v && <Badge tone={v.tone}>{v.label}</Badge>}
               {result.stationarity_kind === 'tendance' && (
-                <span className="text-[12px] text-muted">tendance déterministe à porter dans le modèle</span>
+                <span className="text-[12px] text-muted">{tt('validation.trendKindNote')}</span>
               )}
             </div>
             <p className="mt-2 text-[13px] text-muted leading-relaxed">{asText(result.verdict_fr)}</p>
@@ -218,51 +224,45 @@ export default function VoletValidation({ sid, series, active, onActive, statusB
                 il connaît le sens de la contradiction, l'interface non. */}
             {result.contradictory === true && (
               <div className="mt-4">
-                <Alert tone="warning" title="Les tests ne disent pas la même chose">
+                <Alert tone="warning" title={tt('validation.contradictionTitle')}>
                   <p className="leading-relaxed">{asText(result.contradiction_fr)}</p>
                   {hasConfirmedBreak && (
                     <p className="mt-2 leading-relaxed">
-                      Cette série porte une rupture confirmée. Un test de racine unitaire qui échoue
-                      sur une série à rupture est un résultat attendu, et non une énigme : c'est le
-                      biais mis en évidence par Perron (1989), déjà tranché au volet ③.
+                      {tt('validation.contradictionBreak')}
                     </p>
                   )}
                   <p className="mt-2 leading-relaxed">
-                    Deux issues, toutes deux journalisées comme votre décision : retenir la
-                    stationnarité en l'état, ou pousser la différenciation d'un ordre et revalider.
+                    {tt('validation.contradictionExits')}
                   </p>
                 </Alert>
               </div>
             )}
 
             <div className="mt-3 flex flex-wrap items-center gap-3">
-              <Button size="sm" variant="ghost" icon={Play} loading={running} onClick={run}>Relancer</Button>
+              <Button size="sm" variant="ghost" icon={Play} loading={running} onClick={run}>{tt('validation.rerun')}</Button>
               {!settled && (
                 <Button size="sm" variant="secondary" icon={ShieldQuestion} loading={assuming} onClick={assume}>
-                  Assumer stationnaire (décision explicite)
+                  {tt('validation.assumeButton')}
                 </Button>
               )}
               {!settled && canDifferenceMore && (
                 <Button size="sm" variant="secondary" icon={ArrowDown10} loading={forcing} onClick={forceDifference}>
                   {currentD > 0
-                    ? `Différencier une fois de plus (d = ${nextD})`
-                    : 'Imposer une différenciation (d = 1)'}
+                    ? tt('validation.differenceMore', { next: nextD })
+                    : tt('validation.differenceFirst')}
                 </Button>
               )}
-              {assumed && <span className="text-[13px] text-[var(--warning)]">Série déclarée « assumée stationnaire ».</span>}
+              {assumed && <span className="text-[13px] text-[var(--warning)]">{tt('validation.assumedNote')}</span>}
               {forced && (
                 <span className="text-[13px] text-fg">
-                  Différenciation imposée (d = {forced.d}, D = {forced.D}) puis revalidée.
+                  {tt('validation.forcedNote', { d: forced.d, D: forced.D })}
                 </span>
               )}
             </div>
 
             {!settled && !canDifferenceMore && (
               <p className="mt-3 text-[12.5px] text-muted leading-relaxed">
-                La série est déjà différenciée deux fois : aller plus loin sur-différencierait, ce qui
-                fabrique une moyenne mobile artificielle dans les résidus au lieu de retirer une
-                tendance. Revenez au volet ④ pour changer de méthode (détrendage), ou assumez
-                explicitement la stationnarité.
+                {tt('validation.overDifferencing')}
               </p>
             )}
           </>

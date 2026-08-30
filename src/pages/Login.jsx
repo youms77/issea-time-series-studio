@@ -4,6 +4,7 @@
 
 import { useState } from 'react'
 import { Link, useLocation, useNavigate } from 'react-router-dom'
+import { useTranslation } from 'react-i18next'
 import { LogIn } from 'lucide-react'
 import { useSession } from '../context/SessionContext.jsx'
 import AuthShell from '../components/shared/AuthShell.jsx'
@@ -13,6 +14,7 @@ export default function Login() {
   const { login } = useSession()
   const navigate = useNavigate()
   const location = useLocation()
+  const { t } = useTranslation('auth')
   const from = location.state?.from?.pathname || '/import'
 
   const [email, setEmail] = useState('')
@@ -29,7 +31,7 @@ export default function Login() {
       await login(email.trim(), password)
       navigate(from, { replace: true })
     } catch (err) {
-      setError(err?.message || 'Connexion impossible pour le moment.')
+      setError(err?.message || t('login.genericError'))
     } finally {
       setLoading(false)
     }
@@ -37,19 +39,19 @@ export default function Login() {
 
   return (
     <AuthShell
-      title="Se connecter"
-      subtitle="Retrouvez votre parcours d'analyse de séries temporelles."
+      title={t('login.title')}
+      subtitle={t('login.subtitle')}
     >
       <form onSubmit={handleSubmit} className="space-y-4">
         {sessionExpired && (
           <Alert tone="warning">
-            Votre session a expiré ou le backend a redémarré. Connectez-vous de nouveau avant d'importer un fichier.
+            {t('login.sessionExpired')}
           </Alert>
         )}
         {error && <Alert tone="danger">{error}</Alert>}
 
         <div>
-          <Label htmlFor="email">Adresse e-mail</Label>
+          <Label htmlFor="email">{t('login.email')}</Label>
           <Input
             id="email"
             type="email"
@@ -57,12 +59,12 @@ export default function Login() {
             required
             value={email}
             onChange={(e) => setEmail(e.target.value)}
-            placeholder="vous@exemple.org"
+            placeholder={t('login.emailPlaceholder')}
           />
         </div>
 
         <div>
-          <Label htmlFor="password">Mot de passe</Label>
+          <Label htmlFor="password">{t('login.password')}</Label>
           <Input
             id="password"
             type="password"
@@ -75,14 +77,14 @@ export default function Login() {
         </div>
 
         <Button type="submit" size="lg" icon={LogIn} loading={loading} className="w-full">
-          Se connecter
+          {t('login.submit')}
         </Button>
       </form>
 
       <p className="mt-6 text-center text-[13px] text-muted">
-        Pas encore de compte ?{' '}
+        {t('login.noAccount')}{' '}
         <Link to="/register" className="text-accent font-medium hover:underline">
-          Créer un compte
+          {t('login.createAccount')}
         </Link>
       </p>
     </AuthShell>

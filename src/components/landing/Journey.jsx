@@ -7,20 +7,21 @@
    parcours (lib/journey.js).
    ========================================================================== */
 
+import { useTranslation } from 'react-i18next'
 import { JOURNEY_STEPS } from '../../lib/journey.js'
 
 export default function Journey() {
+  const { t } = useTranslation('home')
   return (
     <section id="parcours" className="relative py-20 lg:py-28 border-b border-border bg-canvas">
       <div className="max-w-[1200px] mx-auto px-5 lg:px-8">
         <div className="max-w-2xl mb-12">
-          <div className="eyebrow mb-3">Le parcours</div>
+          <div className="eyebrow mb-3">{t('journeySection.eyebrow')}</div>
           <h2 className="text-[28px] lg:text-[36px] font-semibold leading-tight tracking-[-0.02em] text-fg">
-            Neuf étapes ordonnées. Chacune répond à une question scientifique.
+            {t('journeySection.title')}
           </h2>
           <p className="mt-3 text-[15px] text-muted leading-relaxed">
-            Ce n'est pas une suite de modules indépendants : chaque étape s'appuie sur les
-            conclusions des précédentes, et se déverrouille lorsque ses prérequis sont remplis.
+            {t('journeySection.subtitle')}
           </p>
         </div>
 

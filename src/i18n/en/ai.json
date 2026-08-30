@@ -1,0 +1,44 @@
+{
+  "card": {
+    "title": "Assistant",
+    "subtitleReady": "Optional · the computed results are authoritative",
+    "subtitleUnavailable": "Optional · drafting unavailable",
+    "tabAsk": "Ask a question",
+    "tabSocratic": "Go deeper",
+    "bankIntro": "These questions are about <b>your</b> analysis and cite your own values.",
+    "freeLabelWithBank": "Or ask your own:",
+    "freeLabelNoBank": "Ask your question about this analysis:",
+    "freePlaceholder": "Why is my series TS while the others are DS?",
+    "freeSubmit": "Ask",
+    "freeAnswerError": "The answer could not be obtained.",
+    "notConfigured": "The assistant is not configured on this server.",
+    "freeNeedsModel": "A free-form question needs the model to be drafted",
+    "freeNeedsModelWithBank": "; the questions above do not: they rely on your results and on methodology sheets.",
+    "freeNeedsModelNoBank": ".",
+    "socraticGenerated": "Generated automatically, to be read with a critical eye.",
+    "socraticUnavailableTitle": "Automatic drafting unavailable",
+    "socraticUnavailableBody": "The pre-written questions in the \"{{tab}}\" tab remain usable: they rely on your results and on methodology sheets, not on a language model. Only the free-form question and this tab depend on it.",
+    "socraticIntro": "Generate questions that prompt reflection on this step's findings, before moving on.",
+    "socraticError": "Generation failed.",
+    "socraticGenerate": "Generate questions"
+  },
+  "answer": {
+    "factsTitle": "What your analysis shows",
+    "answerTitle": "Answer",
+    "answerGenerated": "Generated automatically from the elements above, to be read with a critical eye.",
+    "answerUnavailable": "Automatic drafting is not available. The facts above and the sheet below answer the question.",
+    "noteShow": "Learn more",
+    "noteHide": "Hide the methodology sheet",
+    "sources": "Sources: {{sources}}"
+  },
+  "interpret": {
+    "button": "Interpret with the assistant",
+    "title": "Interpretation",
+    "close": "Close",
+    "dialogLabel": "Assistant interpretation",
+    "noSession": "No active session.",
+    "error": "The interpretation could not be obtained.",
+    "generated": "Generated automatically, to be read with a critical eye. The result shown alongside remains the source; this text only explains it.",
+    "empty": "The assistant returned nothing."
+  }
+}

@@ -11,6 +11,7 @@
    ========================================================================== */
 
 import { useCallback, useEffect, useState } from 'react'
+import { useTranslation } from 'react-i18next'
 import { Brain, ChevronDown, AlertTriangle, Wand2, Waves } from 'lucide-react'
 import { api } from '../../lib/api.js'
 import { useJourney } from '../../context/JourneyContext.jsx'
@@ -58,7 +59,14 @@ function stationaritySummary(ctx) {
   return { rows, nConfirmed, nDiscarded, done: stat.done === true }
 }
 
+// Natures saisonnières : valeurs d'ENUM du backend, jamais traduites ; leur
+// libellé affiché vit dans l'espace de noms `stationarity`, avec le volet qui les
+// produit — d'où la clé préfixée ci-dessous.
+const NATURES = ['déterministe', 'stochastique']
+
 export default function ContextBanner() {
+  const { t } = useTranslation('common')
+  const natureOf = (v) => (NATURES.includes(v) ? t(`stationarity:seasonality.natures.${v}`) : v)
   const { sid } = useJourney()
   const [open, setOpen] = useState(false)
   const [ctx, setCtx] = useState(null)
@@ -99,19 +107,20 @@ export default function ContextBanner() {
   // Résumé de nature : si toutes les séries ont le même verdict, un seul libellé ;
   // sinon, on montre le décompte de verdicts posés.
   const natureLabel = (() => {
-    if (statSum?.done) return 'Stationnarité posée'
+    if (statSum?.done) return t('context.stationaritySet')
     if (verdictRows.length === 0) return null
     const uniq = [...new Set(verdictRows.map((r) => r.verdict))]
-    if (uniq.length === 1) return uniq[0]
-    return `${verdictRows.length} verdict${verdictRows.length > 1 ? 's' : ''} posé${verdictRows.length > 1 ? 's' : ''}`
+    // `verdictFr` traduit la valeur d'enum ; l'enum lui-même ne change jamais.
+    if (uniq.length === 1) return verdictFr(uniq[0]).label
+    return t('context.verdictsSet', { count: verdictRows.length })
   })()
   const verdict = natureLabel ?? ctx?.stationarity?.verdict_fr ?? null
   // Badge d'ordre d'intégration (si au moins une série a un d/D défini).
   const orderBadge = (() => {
     const withOrder = (statSum?.rows || []).filter((r) => r.d != null || r.D != null)
     if (withOrder.length === 0) return null
-    if (withOrder.length === 1) return `d/D : ${withOrder[0].d ?? 0}/${withOrder[0].D ?? 0}`
-    return `${withOrder.length} série(s) intégrées`
+    if (withOrder.length === 1) return t('context.orderSingle', { d: withOrder[0].d ?? 0, D: withOrder[0].D ?? 0 })
+    return t('context.orderMany', { count: withOrder.length })
   })()
 
   return (
@@ -127,30 +136,30 @@ export default function ContextBanner() {
         </span>
         <div className="min-w-0 flex-1">
           <div className="flex items-center gap-2">
-            <span className="text-[13px] font-semibold text-fg">Mémoire d’analyse</span>
+            <span className="text-[13px] font-semibold text-fg">{t('context.title')}</span>
             {loading && <Skeleton width={54} height={12} />}
             {!loading && !hasAnalysis && (
-              <span className="text-[12px] text-subtle">Aucune analyse en cours</span>
+              <span className="text-[12px] text-subtle">{t('context.none')}</span>
             )}
           </div>
           {!loading && hasAnalysis && (
             <div className="mt-1 flex flex-wrap items-center gap-1.5">
-              <Badge tone="neutral">{nSeries} série{nSeries > 1 ? 's' : ''}</Badge>
+              <Badge tone="neutral">{t('context.series', { count: nSeries })}</Badge>
               {frequency && <Badge tone="neutral">{frequency}</Badge>}
               {nAnomalies > 0 && (
                 <Badge tone="warning">
-                  {nAnomalies} anomalie{nAnomalies > 1 ? 's' : ''}
+                  {t('context.anomalies', { count: nAnomalies })}
                 </Badge>
               )}
               {nTransfos > 0 && (
                 <Badge tone="accent">
-                  {nTransfos} transformation{nTransfos > 1 ? 's' : ''}
+                  {t('context.transforms', { count: nTransfos })}
                 </Badge>
               )}
               {verdict && <Badge tone="info">{verdict}</Badge>}
               {orderBadge && <Badge tone="accent">{orderBadge}</Badge>}
               {statSum?.nConfirmed > 0 && (
-                <Badge tone="warning">{statSum.nConfirmed} rupture{statSum.nConfirmed > 1 ? 's' : ''} confirmée{statSum.nConfirmed > 1 ? 's' : ''}</Badge>
+                <Badge tone="warning">{t('context.breaksConfirmed', { count: statSum.nConfirmed })}</Badge>
               )}
             </div>
           )}
@@ -166,35 +175,36 @@ export default function ContextBanner() {
         <div className="px-4 pb-4 pt-1 border-t border-border">
           {!hasAnalysis ? (
             <p className="text-[13px] text-muted leading-relaxed py-2">
-              La mémoire d’analyse se remplira au fil du parcours : métadonnées des séries,
-              anomalies détectées, transformations appliquées et verdicts de tests. Elle guidera
-              ensuite les recommandations de modèles et le rapport final.
+              {t('context.emptyBody')}
             </p>
           ) : (
             <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 py-2">
-              <ContextTile icon={Waves} label="Nature diagnostiquée" value={verdict || 'À déterminer'} />
+              <ContextTile icon={Waves} label={t('context.tileNature')} value={verdict || t('context.tileNatureEmpty')} />
               <ContextTile
                 icon={AlertTriangle}
-                label="Anomalies"
-                value={nAnomalies > 0 ? `${nAnomalies} détectée${nAnomalies > 1 ? 's' : ''}` : 'Aucune'}
+                label={t('context.tileAnomalies')}
+                value={nAnomalies > 0 ? t('context.detected', { count: nAnomalies }) : t('context.tileNone')}
               />
               <ContextTile
                 icon={Wand2}
-                label="Transformations"
-                value={nTransfos > 0 ? `${nTransfos} appliquée${nTransfos > 1 ? 's' : ''}` : 'Aucune'}
+                label={t('context.tileTransforms')}
+                value={nTransfos > 0 ? t('context.applied', { count: nTransfos }) : t('context.tileNone')}
               />
               {statSum && (statSum.nConfirmed > 0 || statSum.nDiscarded > 0) && (
                 <ContextTile
                   icon={AlertTriangle}
-                  label="Ruptures tranchées"
-                  value={`${statSum.nConfirmed} confirmée${statSum.nConfirmed > 1 ? 's' : ''}, ${statSum.nDiscarded} écartée${statSum.nDiscarded > 1 ? 's' : ''}`}
+                  label={t('context.tileBreaks')}
+                  value={t('context.breaksSplit', {
+                    confirmed: t('context.confirmed', { count: statSum.nConfirmed }),
+                    discarded: t('context.discarded', { count: statSum.nDiscarded }),
+                  })}
                 />
               )}
               {verdictRows.length > 0 && (
                 <div className="sm:col-span-3 rounded-token border border-border bg-surface p-3">
                   <div className="flex items-center gap-1.5 text-subtle mb-2">
                     <Waves size={13} strokeWidth={1.8} />
-                    <span className="eyebrow">Stationnarité par série</span>
+                    <span className="eyebrow">{t('context.perSeriesEyebrow')}</span>
                   </div>
                   <ul className="space-y-1">
                     {statSum.rows.map((r) => (
@@ -204,7 +214,7 @@ export default function ContextBanner() {
                           <Badge tone={verdictFr(r.verdict).tone}>{verdictFr(r.verdict).label}</Badge>
                         )}
                         {(r.d != null || r.D != null) && <span className="text-subtle font-mono">d/D {r.d ?? 0}/{r.D ?? 0}</span>}
-                        {r.nature && <span className="text-subtle">· {r.nature}</span>}
+                        {r.nature && <span className="text-subtle">· {natureOf(r.nature)}</span>}
                         {(r.p != null && r.q != null) && <span className="text-subtle font-mono">· ARMA({r.p},{r.q})</span>}
                       </li>
                     ))}

@@ -29,21 +29,19 @@
   sid <- body$sid
   if (is.null(sid) || !session_exists(sid)) {
     res$status <- 404
-    return(list(err = list(error = TRUE,
-      message_fr = "Session introuvable ou expirée. Importez de nouveau vos données.")))
+    return(list(err = list(error = TRUE, message_fr = tr_("explore_session_expired"))))
   }
   tr <- explore_train(sid)
   if (is.null(tr)) {
     res$status <- 400
-    return(list(err = list(error = TRUE,
-      message_fr = "Aucune série configurée : terminez d'abord l'importation.")))
+    return(list(err = list(error = TRUE, message_fr = tr_("explore_no_series_configured"))))
   }
   s <- NULL
   if (need_series) {
     s <- as.character(body$series %||% "")[1]
     if (!(s %in% names(tr$values))) {
       res$status <- 400
-      return(list(err = list(error = TRUE, message_fr = "Série invalide ou absente.")))
+      return(list(err = list(error = TRUE, message_fr = tr_("explore_invalid_series"))))
     }
   }
   list(sid = sid, tr = tr, series = s)
@@ -94,7 +92,7 @@ series_label <- function(tr, name) {
 #' Vecteur numérique d'une série du train ; erreur FR si absente.
 series_vector <- function(tr, name) {
   if (!(name %in% names(tr$values))) {
-    stop(sprintf("Série « %s » introuvable dans les données.", name))
+    stop(tr_("explore_series_not_found", name))
   }
   as.numeric(tr$values[[name]])
 }
@@ -149,7 +147,7 @@ identity_of_series <- function(tr, name) {
   list(
     series = name, label = series_label(tr, name),
     n = n, n_valid = n_ok,
-    freq_fr = unname(FREQ_LABELS_FR[tr$freq]) %||% tr$freq,
+    freq_fr = freq_label(tr$freq) %||% tr$freq,
     start = format(dates[1], "%Y-%m-%d"),
     end = format(dates[length(dates)], "%Y-%m-%d"),
     min = if (n_ok > 0) v[imin] else NA_real_,
@@ -169,12 +167,7 @@ identity_of_series <- function(tr, name) {
 #' Refus PROPRE si série annuelle (pas de cycle interne) ou < 4 cycles exploitables.
 buys_ballot <- function(tr, name) {
   if (tr$period < 2L) {
-    return(list(available = FALSE, message_fr = paste0(
-      "Diagnostic de Buys-Ballot indisponible : il découpe la série en cycles ",
-      "annuels et compare la dispersion au niveau à l'intérieur de chaque année. ",
-      "Cela suppose une fréquence infra-annuelle (mensuelle ou trimestrielle) ; ",
-      "une série annuelle n'a pas de cycle interne à examiner. Reportez-vous au ",
-      "λ de Box-Cox ci-contre pour le diagnostic de variance.")))
+    return(list(available = FALSE, message_fr = tr_("explore_bb_unavailable_annual")))
   }
   v <- series_vector(tr, name)
   year <- as.integer(format(tr$dates, "%Y"))
@@ -190,10 +183,7 @@ buys_ballot <- function(tr, name) {
   agg <- do.call(rbind, rows)
   ok <- agg[is.finite(agg$mean) & is.finite(agg$sd) & agg$n >= min_pts, , drop = FALSE]
   if (nrow(ok) < 4) {
-    return(list(available = FALSE, message_fr = sprintf(paste0(
-      "Diagnostic de Buys-Ballot indisponible : il faut au moins 4 cycles ",
-      "annuels suffisamment complets pour estimer une relation fiable entre ",
-      "moyenne et dispersion ; cette série n'en fournit que %d."), nrow(ok))))
+    return(list(available = FALSE, message_fr = tr_("explore_bb_unavailable_few_cycles", nrow(ok))))
   }
   fit <- stats::lm(sd ~ mean, data = ok)
   co <- summary(fit)$coefficients
@@ -208,18 +198,14 @@ buys_ballot <- function(tr, name) {
 guerrero_lambda <- function(tr, name) {
   v <- fill_internal_na(series_vector(tr, name))
   if (any(v <= 0, na.rm = TRUE) || anyNA(v)) {
-    return(list(available = FALSE, lambda = NA_real_, message_fr = paste0(
-      "Le λ de Box-Cox (méthode de Guerrero) suppose des valeurs strictement ",
-      "positives ; cette série contient des valeurs nulles, négatives ou ",
-      "manquantes non interpolables : la transformation de puissance n'est pas ",
-      "applicable telle quelle.")))
+    return(list(available = FALSE, lambda = NA_real_, message_fr = tr_("explore_guerrero_nonpositive")))
   }
   x <- make_ts(v, tr)
   lam <- tryCatch(forecast::BoxCox.lambda(x, method = "guerrero", lower = -1, upper = 2),
                   error = function(e) NA_real_)
   if (!is.finite(lam)) {
     return(list(available = FALSE, lambda = NA_real_,
-                message_fr = "Le λ de Box-Cox n'a pas pu être estimé sur cette série."))
+                message_fr = tr_("explore_guerrero_estimation_failed")))
   }
   list(available = TRUE, lambda = as.numeric(lam))
 }
@@ -259,44 +245,19 @@ transform_recommendation <- function(tr, name) {
     else { method <- "boxcox"; lambda_out <- lam; rule <- "guerrero_boxcox" }
   }
 
-  lam_txt <- if (is.finite(lam)) sprintf("%.2f", lam) else "indéterminé"
+  lam_txt <- if (is.finite(lam)) sprintf("%.2f", lam) else tr_("explore_lambda_undetermined")
   bb_txt <- if (isTRUE(bb$available))
-    sprintf("pente de Buys-Ballot = %.3g (p = %.3f)", bb$slope, bb$slope_p) else
-    "Buys-Ballot non calculable"
+    tr_("explore_bb_slope_txt", bb$slope, bb$slope_p) else
+    tr_("explore_bb_not_computable")
   justification_fr <- switch(rule,
-    bb_signif_log = sprintf(paste0(
-      "La dispersion croît significativement avec le niveau (%s) et le λ de ",
-      "Box-Cox est proche de 0 (λ = %s) : les deux diagnostics concordent vers ",
-      "une variance proportionnelle au niveau. → Transformation logarithmique ",
-      "recommandée."), bb_txt, lam_txt),
-    bb_signif_boxcox = sprintf(paste0(
-      "La dispersion croît significativement avec le niveau (%s) mais le λ de ",
-      "Box-Cox est intermédiaire (λ = %s) : une puissance de Box-Cox de paramètre ",
-      "λ = %s stabilise mieux la variance qu'un simple logarithme. → Transformation ",
-      "de Box-Cox recommandée."), bb_txt, lam_txt, lam_txt),
-    bb_flat = sprintf(paste0(
-      "La dispersion ne croît pas significativement avec le niveau (%s) : le nuage ",
-      "moyenne–écart-type est globalement plat, le schéma est additif. → Aucune ",
-      "transformation de variance nécessaire (λ de Box-Cox = %s à titre indicatif)."),
-      bb_txt, lam_txt),
-    guerrero_log = sprintf(paste0(
-      "Série annuelle : le diagnostic graphique de Buys-Ballot ne s'applique pas. ",
-      "Le seul repère disponible est le λ de Box-Cox, proche de 0 (λ = %s), qui ",
-      "pointe vers une variance proportionnelle au niveau. → Transformation ",
-      "logarithmique recommandée, à confirmer à l'œil sur la courbe."), lam_txt),
-    guerrero_boxcox = sprintf(paste0(
-      "Série annuelle : Buys-Ballot ne s'applique pas. Le λ de Box-Cox est ",
-      "intermédiaire (λ = %s) → transformation de Box-Cox de paramètre λ = %s ",
-      "recommandée, à confirmer à l'œil sur la courbe."), lam_txt, lam_txt),
-    guerrero_none = sprintf(paste0(
-      "Série annuelle : Buys-Ballot ne s'applique pas. Le λ de Box-Cox est proche ",
-      "de 1 (λ = %s), soit quasiment aucune transformation. → Aucune transformation ",
-      "de variance recommandée."), lam_txt),
-    no_guerrero = paste0(
-      "La série contient des valeurs nulles, négatives ou manquantes : ni le λ de ",
-      "Box-Cox ni une transformation de puissance ne sont applicables tels quels. ",
-      "→ Aucune transformation de variance recommandée à ce stade."),
-    sprintf("Aucune transformation recommandée (λ de Box-Cox = %s).", lam_txt)
+    bb_signif_log = tr_("explore_rule_bb_signif_log", bb_txt, lam_txt),
+    bb_signif_boxcox = tr_("explore_rule_bb_signif_boxcox", bb_txt, lam_txt, lam_txt),
+    bb_flat = tr_("explore_rule_bb_flat", bb_txt, lam_txt),
+    guerrero_log = tr_("explore_rule_guerrero_log", lam_txt),
+    guerrero_boxcox = tr_("explore_rule_guerrero_boxcox", lam_txt, lam_txt),
+    guerrero_none = tr_("explore_rule_guerrero_none", lam_txt),
+    no_guerrero = tr_("explore_rule_no_guerrero"),
+    tr_("explore_rule_default", lam_txt)
   )
 
   list(method = method, lambda = lambda_out, justification_fr = justification_fr,
@@ -332,37 +293,29 @@ hp_trend_cycle <- function(v, ppy, lambda = NULL) {
   lam <- suppressWarnings(as.numeric(lambda %||% lam_def))
   if (!is.finite(lam) || lam <= 0) lam <- lam_def
   if (n < 5L) {
-    return(list(error = paste0(
-      "Série trop courte pour séparer tendance et cycle (", n, " observation(s)) : ",
-      "il en faut au moins cinq.")))
+    return(list(error = tr_("explore_hp_too_short", n)))
   }
   if (!requireNamespace("mFilter", quietly = TRUE)) {
     # Repli honnête, nommé : le loess ne filtre pas la même chose que HP, donc on
     # ne fait pas passer l'un pour l'autre.
     tt <- seq_len(n)
     fit <- tryCatch(stats::loess(v ~ tt, span = 0.5, degree = 1), error = function(e) NULL)
-    if (is.null(fit)) return(list(error = "La tendance n'a pas pu être estimée sur cette série."))
+    if (is.null(fit)) return(list(error = tr_("explore_trend_estimation_failed")))
     trend <- as.numeric(stats::predict(fit))
     return(list(trend = trend, cycle = v - trend, lambda = NA_real_,
                 lambda_default = lam_def,
-                method_fr = paste0(
-                  "Tendance lissée par régression locale (loess), le paquet mFilter ",
-                  "étant absent : le filtre de Hodrick-Prescott n'a pas pu être appliqué.")))
+                method_fr = tr_("explore_hp_loess_fallback")))
   }
   fit <- tryCatch(mFilter::hpfilter(as.numeric(v), freq = lam, type = "lambda"),
                   error = function(e) e)
   if (inherits(fit, "error")) {
-    return(list(error = paste0("Séparation tendance / cycle impossible : ",
-                               conditionMessage(fit))))
+    return(list(error = tr_("explore_trend_cycle_impossible", conditionMessage(fit))))
   }
   trend <- as.numeric(fit$trend)
   list(trend = trend, cycle = as.numeric(v) - trend,
        lambda = lam, lambda_default = lam_def,
-       method_fr = sprintf(paste0(
-         "Filtre de Hodrick-Prescott, λ = %s. La valeur par défaut suit la règle ",
-         "de Ravn-Uhlig (2002), λ = 6,25 × (observations par an)⁴, qui redonne ",
-         "1600 en trimestriel et 129600 en mensuel."),
-         format(lam, big.mark = " ", scientific = FALSE, trim = TRUE)))
+       method_fr = tr_("explore_hp_method",
+         format(lam, big.mark = lang_marks()$big, scientific = FALSE, trim = TRUE)))
 }
 
 #' Décompose une série : STL si elle est saisonnière, sinon TENDANCE et CYCLE
@@ -384,8 +337,7 @@ explore_build_decomp <- function(tr, name, on_log = FALSE, s_window = "periodic"
 
   multiplicative <- identical(scheme, "multiplicative") && positive
   scheme_refused_fr <- if (identical(scheme, "multiplicative") && !positive)
-    paste0("Schéma multiplicatif impossible : la série contient des valeurs nulles ou négatives. ",
-           "Décomposition additive appliquée à la place.") else NULL
+    tr_("explore_scheme_multiplicative_refused") else NULL
 
   log_applied <- FALSE
   v <- v0
@@ -410,13 +362,13 @@ explore_build_decomp <- function(tr, name, on_log = FALSE, s_window = "periodic"
     remainder <- hp$cycle
     detrended <- hp$cycle
     comp <- rbind(
-      data.frame(date = dates, panel = "Observé", value = back(v)),
-      data.frame(date = dates, panel = "Tendance", value = back(trend)),
-      data.frame(date = dates, panel = "Cycle", value = back(remainder))
+      data.frame(date = dates, panel = tr_("explore_panel_observed"), value = back(v)),
+      data.frame(date = dates, panel = tr_("explore_panel_trend"), value = back(trend)),
+      data.frame(date = dates, panel = tr_("explore_panel_cycle"), value = back(remainder))
     )
     Ft <- max(0, 1 - stats::var(remainder) / stats::var(trend + remainder))
     return(list(components = comp, seasonal = FALSE, Fs = NA_real_, Ft = Ft,
-                on_log = log_applied, panels = c("Observé", "Tendance", "Cycle"),
+                on_log = log_applied, panels = c(tr_("explore_panel_observed"), tr_("explore_panel_trend"), tr_("explore_panel_cycle")),
                 scheme = if (multiplicative) "multiplicative" else "additive",
                 scheme_refused_fr = scheme_refused_fr,
                 trend_cycle = TRUE, method_fr = hp$method_fr,
@@ -429,21 +381,21 @@ explore_build_decomp <- function(tr, name, on_log = FALSE, s_window = "periodic"
   x <- make_ts(v, tr)
   fit <- tryCatch(stats::stl(x, s.window = s_window, robust = TRUE), error = function(e) e)
   if (inherits(fit, "error")) {
-    return(list(error = paste0("Décomposition impossible : ", conditionMessage(fit))))
+    return(list(error = tr_("explore_decomposition_impossible", conditionMessage(fit))))
   }
   cc <- as.data.frame(fit$time.series)
   trend <- cc$trend; seasonal <- cc$seasonal; remainder <- cc$remainder
   detrended <- v - trend
   comp <- rbind(
-    data.frame(date = dates, panel = "Observé", value = back(v)),
-    data.frame(date = dates, panel = "Tendance", value = back(trend)),
-    data.frame(date = dates, panel = "Saisonnier", value = back(seasonal)),
-    data.frame(date = dates, panel = "Résidu", value = back(remainder))
+    data.frame(date = dates, panel = tr_("explore_panel_observed"), value = back(v)),
+    data.frame(date = dates, panel = tr_("explore_panel_trend"), value = back(trend)),
+    data.frame(date = dates, panel = tr_("explore_panel_seasonal"), value = back(seasonal)),
+    data.frame(date = dates, panel = tr_("explore_panel_residual"), value = back(remainder))
   )
   Ft <- max(0, 1 - stats::var(remainder) / stats::var(trend + remainder))
   Fs <- max(0, 1 - stats::var(remainder) / stats::var(seasonal + remainder))
   list(components = comp, seasonal = TRUE, Fs = Fs, Ft = Ft,
-       on_log = log_applied, panels = c("Observé", "Tendance", "Saisonnier", "Résidu"),
+       on_log = log_applied, panels = c(tr_("explore_panel_observed"), tr_("explore_panel_trend"), tr_("explore_panel_seasonal"), tr_("explore_panel_residual")),
        scheme = if (multiplicative) "multiplicative" else "additive",
        scheme_refused_fr = scheme_refused_fr,
        observed = v, trend = trend, seasonal_comp = seasonal,
@@ -464,15 +416,12 @@ explore_build_decomp <- function(tr, name, on_log = FALSE, s_window = "periodic"
 decomp_scheme_compare <- function(tr, name) {
   v0 <- fill_internal_na(series_vector(tr, name))
   if (!all(is.finite(v0)) || !all(v0 > 0)) {
-    return(list(available = FALSE,
-                message_fr = paste0("Comparaison des schémas impossible : la série contient des ",
-                                    "valeurs nulles ou négatives, ce qui exclut le schéma multiplicatif.")))
+    return(list(available = FALSE, message_fr = tr_("explore_compare_nonpositive")))
   }
   add <- tryCatch(explore_build_decomp(tr, name, scheme = "additive"), error = function(e) NULL)
   mul <- tryCatch(explore_build_decomp(tr, name, scheme = "multiplicative"), error = function(e) NULL)
   if (is.null(add) || !is.null(add$error) || is.null(mul) || !is.null(mul$error)) {
-    return(list(available = FALSE,
-                message_fr = "Comparaison des schémas indisponible sur cette série."))
+    return(list(available = FALSE, message_fr = tr_("explore_compare_unavailable")))
   }
 
   rel_add <- add$remainder / add$trend
@@ -480,7 +429,7 @@ decomp_scheme_compare <- function(tr, name) {
   v_add <- stats::var(rel_add[is.finite(rel_add)])
   v_mul <- stats::var(rel_mul[is.finite(rel_mul)])
   if (!is.finite(v_add) || !is.finite(v_mul)) {
-    return(list(available = FALSE, message_fr = "Comparaison des schémas indisponible sur cette série."))
+    return(list(available = FALSE, message_fr = tr_("explore_compare_unavailable")))
   }
 
   better <- if (v_mul < v_add) "multiplicative" else "additive"
@@ -491,20 +440,11 @@ decomp_scheme_compare <- function(tr, name) {
 
   fmt <- function(x) formatC(x, format = "g", digits = 3)
   message_fr <- if (!decisive) {
-    sprintf(paste0("Les deux schémas se valent à peu de chose près (dispersion relative des résidus ",
-                   "%s en additif contre %s en multiplicatif). Rien ne permet de trancher ici ; ",
-                   "le diagnostic de variance du volet suivant sera plus informatif."),
-            fmt(v_add), fmt(v_mul))
+    tr_("explore_compare_close", fmt(v_add), fmt(v_mul))
   } else if (better == "multiplicative") {
-    sprintf(paste0("Il semblerait qu'une décomposition MULTIPLICATIVE convienne mieux à cette série : ",
-                   "la dispersion relative des résidus y est plus faible (%s contre %s en additif). ",
-                   "Ce n'est qu'une lecture graphique, pas un verdict."),
-            fmt(v_mul), fmt(v_add))
+    tr_("explore_compare_multiplicative", fmt(v_mul), fmt(v_add))
   } else {
-    sprintf(paste0("Il semblerait qu'une décomposition ADDITIVE convienne mieux à cette série : ",
-                   "la dispersion relative des résidus y est plus faible (%s contre %s en multiplicatif). ",
-                   "Ce n'est qu'une lecture graphique, pas un verdict."),
-            fmt(v_add), fmt(v_mul))
+    tr_("explore_compare_additive", fmt(v_add), fmt(v_mul))
   }
 
   list(available = TRUE, suggested = better, decisive = decisive,
@@ -516,7 +456,12 @@ decomp_scheme_compare <- function(tr, name) {
 #' détrendée servent aux volets ④ et ⑥ — TS-030). Recalcule si le cache manque
 #' ou si l'option on_log a changé.
 get_decomp_cached <- function(sid, tr, name, on_log, scheme = "additive", lambda = NULL) {
-  key <- paste0("explore_decomp::", name)
+  # La langue fait partie de la clé : `panel` (Observé/Tendance/...) et
+  # `method_fr` sont du texte résolu au moment du calcul (tr_()), donc un cache
+  # partagé entre langues resservirait la première langue ayant déclenché le
+  # calcul à toute requête suivante dans l'autre langue — même piège que le
+  # cache mémoïsé du moteur PDF (report_render_pdf.R, T5).
+  key <- paste0("explore_decomp::", name, "::", lang_get())
   cached <- store_get(sid, key)
   # λ fait partie de la clé de validité : changer le lissage de la tendance change
   # la décomposition, et donc l'écart à la tendance que lisent les volets ④ et ⑥.
@@ -546,13 +491,11 @@ seasonality_existence <- function(sid, tr, name, on_log = FALSE) {
   ok <- is.finite(detr)
   df <- data.frame(cycle = cyc[ok], value = detr[ok])
   if (length(unique(df$cycle)) < 2) {
-    return(list(available = FALSE,
-                message_fr = "Trop peu de positions de cycle distinctes pour tester la saisonnalité."))
+    return(list(available = FALSE, message_fr = tr_("explore_too_few_cycle_positions")))
   }
   kt <- tryCatch(stats::kruskal.test(value ~ factor(cycle), data = df),
                  error = function(e) NULL)
-  if (is.null(kt)) return(list(available = FALSE,
-                               message_fr = "Le test de Kruskal-Wallis n'a pas pu être calculé."))
+  if (is.null(kt)) return(list(available = FALSE, message_fr = tr_("explore_kruskal_failed")))
   p <- unname(kt$p.value)
   exists <- is.finite(p) && p < 0.05
   list(available = TRUE, df_profile = df,
@@ -573,8 +516,7 @@ seasonality_nature <- function(tr, name) {
   })
   agg <- do.call(rbind, rows)
   if (is.null(agg) || nrow(agg) < 3) {
-    return(list(available = FALSE,
-                message_fr = "Trop peu d'années complètes pour juger de la nature de la saisonnalité."))
+    return(list(available = FALSE, message_fr = tr_("explore_too_few_years")))
   }
   fit <- stats::lm(amplitude ~ level, data = agg)
   co <- summary(fit)$coefficients
@@ -601,8 +543,7 @@ acf_readings <- function(acf_by_lag, lag_max, ci, tr) {
   aL <- g(L)
   # Décroissance lente quasi linéaire → forte persistance / tendance
   if (is.finite(a1) && is.finite(aL) && a1 > 0.5 && aL > 0.3) {
-    readings <- c(readings,
-      "Décroissance lente et régulière de l'autocorrélation : forte persistance, tendance probable.")
+    readings <- c(readings, tr_("explore_acf_slow_decay"))
   }
   # Pics persistants aux retards saisonniers → saisonnalité persistante
   if (tr$seasonal) {
@@ -613,13 +554,12 @@ acf_readings <- function(acf_by_lag, lag_max, ci, tr) {
       vals <- vapply(seas_lags, g, numeric(1))
       if (sum(is.finite(vals) & vals > ci) >= 2) {
         readings <- c(readings,
-          sprintf("Pics d'autocorrélation persistants aux retards saisonniers (%s) : saisonnalité persistante.",
-                  paste(seas_lags, collapse = ", ")))
+          tr_("explore_acf_seasonal_peaks", paste(seas_lags, collapse = ", ")))
       }
     }
   }
   if (length(readings) == 0) {
-    readings <- "Pas de motif marqué de persistance ni de pic saisonnier net sur l'ACF empirique."
+    readings <- tr_("explore_acf_no_pattern")
   }
   readings
 }
@@ -682,8 +622,7 @@ scan_one_series <- function(sid, tr, name, expl_ctx) {
       else paste0(format(dates[r[1]], "%Y-%m-%d"), " → ", format(dates[r[2]], "%Y-%m-%d"))
     }, character(1))
     add("missing", if (n_missing / length(v) > 0.1) "high" else "medium",
-        sprintf("%d valeur(s) manquante(s) sur %d, en %d plage(s).",
-                n_missing, length(v), length(runs)),
+        tr_("explore_scan_missing", n_missing, length(v), length(runs)),
         ranges)
   }
 
@@ -701,9 +640,7 @@ scan_one_series <- function(sid, tr, name, expl_ctx) {
         ord <- out_idx[order(-abs(resid[out_idx]))]
         dts <- format(dates[ord], "%Y-%m-%d")
         add("outlier", if (length(out_idx) > 3) "high" else "medium",
-            sprintf(paste0("%d point(s) atypique(s) candidat(s) : leur résidu de ",
-                           "décomposition s'écarte fortement du motif tendance/",
-                           "saisonnalité."), length(out_idx)),
+            tr_("explore_scan_outliers", length(out_idx)),
             utils::head(dts, 12), tag = "outlier_candidates")
       }
     }
@@ -713,8 +650,7 @@ scan_one_series <- function(sid, tr, name, expl_ctx) {
   brk <- tryCatch(scan_break(tr, name, v), error = function(e) NULL)
   if (!is.null(brk) && isTRUE(brk$suspected)) {
     add("break", "medium",
-        sprintf("Rupture de niveau candidate autour du %s (supF, p = %.3f).",
-                brk$date, brk$p_value),
+        tr_("explore_scan_break", brk$date, brk$p_value),
         brk$date, tag = "break_candidates")
   }
 
@@ -724,26 +660,25 @@ scan_one_series <- function(sid, tr, name, expl_ctx) {
     tr_rec <- ec$transform_recommendation
     if (!is.null(tr_rec$method)) {
       lbl <- switch(tr_rec$method,
-        log = "transformation logarithmique recommandée",
-        boxcox = sprintf("transformation de Box-Cox (λ = %.2f) recommandée",
-                         tr_rec$lambda %||% NA_real_),
-        "aucune transformation de variance recommandée")
-      add("transform", "info", paste0("Variance : ", lbl, "."))
+        log = tr_("explore_scan_transform_log"),
+        boxcox = tr_("explore_scan_transform_boxcox", tr_rec$lambda %||% NA_real_),
+        tr_("explore_scan_transform_none"))
+      add("transform", "info", tr_("explore_scan_variance_prefix", lbl))
     }
     se <- ec$seasonality_exists
     if (!is.null(se$value)) {
       add("seasonality", "info",
           if (isTRUE(se$value))
-            sprintf("Saisonnalité : présence confirmée (Kruskal-Wallis, p = %.3g).", se$p_value %||% NA_real_)
-          else "Saisonnalité : non détectée par le test de Kruskal-Wallis.")
+            tr_("explore_scan_seasonality_confirmed", se$p_value %||% NA_real_)
+          else tr_("explore_scan_seasonality_not_detected"))
     }
     sn <- ec$seasonality_nature
     if (!is.null(sn$nature)) {
-      add("seasonality", "info", sprintf("Saisonnalité de nature %s.", sn$nature))
+      add("seasonality", "info", tr_("explore_scan_seasonality_nature", sn$nature))
     }
     rd <- ec$acf_readings
     if (!is.null(rd) && length(rd) > 0) {
-      add("acf", "info", paste0("Autocorrélations : ", rd[[1]]))
+      add("acf", "info", tr_("explore_scan_acf_prefix", rd[[1]]))
     }
   }
 
@@ -778,67 +713,62 @@ explore_synthesis <- function(sid, tr, name) {
   # ② Décomposition : nature du schéma
   ds <- ec$decomposition_scheme
   if (!is.null(ds$suggested)) {
-    add("Décomposition",
+    add(tr_("explore_volet_decomposition"),
         if (isTRUE(ds$decisive))
-          sprintf("Il semblerait que le schéma soit %s.",
-                  if (identical(ds$suggested, "multiplicative")) "MULTIPLICATIF" else "ADDITIF")
-        else "Les schémas additif et multiplicatif se valent à peu près : rien ne les départage à ce stade.")
+          tr_("explore_synth_scheme_decisive",
+              if (identical(ds$suggested, "multiplicative")) tr_("explore_synth_multiplicative_upper") else tr_("explore_synth_additive_upper"))
+        else tr_("explore_synth_scheme_undecided"))
   }
 
   # ③ Variance & transformation : méthode et λ
   trec <- ec$transform_recommendation
   if (!is.null(trec$method)) {
-    add("Variance",
+    add(tr_("explore_volet_variance"),
         switch(trec$method,
-          log = "Une transformation logarithmique semble indiquée pour stabiliser la variance.",
-          boxcox = sprintf(paste0("Une transformation de Box-Cox avec λ ≈ %.2f semble indiquée pour ",
-                                  "stabiliser la variance."), trec$lambda %||% NA_real_),
-          "Aucune transformation de variance ne paraît nécessaire."))
+          log = tr_("explore_synth_transform_log"),
+          boxcox = tr_("explore_synth_transform_boxcox", trec$lambda %||% NA_real_),
+          tr_("explore_synth_transform_none")))
   }
 
   # ④ Saisonnalité : existence puis nature
   se <- ec$seasonality_exists
   if (!is.null(se$value)) {
-    add("Saisonnalité",
+    add(tr_("explore_volet_seasonality"),
         if (isTRUE(se$value))
-          sprintf("Une saisonnalité paraît présente (Kruskal-Wallis, p = %.3g).", se$p_value %||% NA_real_)
-        else "Aucune saisonnalité ne ressort du test de Kruskal-Wallis.")
+          tr_("explore_synth_seasonal_present", se$p_value %||% NA_real_)
+        else tr_("explore_synth_seasonal_absent"))
   }
   sn <- ec$seasonality_nature
   if (!is.null(sn$nature)) {
-    add("Saisonnalité",
-        sprintf("Cette saisonnalité semblerait %s.",
-                if (identical(sn$nature, "multiplicative")) "MULTIPLICATIVE" else "ADDITIVE"))
+    # Mots identiques en français et en anglais (accord féminin muet en français) :
+    # aucune traduction n'est nécessaire pour ces deux valeurs.
+    add(tr_("explore_volet_seasonality"),
+        tr_("explore_synth_seasonal_nature",
+            if (identical(sn$nature, "multiplicative")) "MULTIPLICATIVE" else "ADDITIVE"))
   }
 
   # ⑤ Autocorrélations : le constat principal, tel qu'il a été formulé
   rd <- ec$acf_readings
   if (!is.null(rd) && length(rd) > 0) {
-    add("Autocorrélations", as.character(rd[[1]]))
+    add(tr_("explore_volet_acf"), as.character(rd[[1]]))
   }
 
   # Lecture de tendance déduite de l'ACF : une décroissance lente évoque une
   # tendance stochastique, MAIS c'est précisément ce que la racine unitaire
   # tranchera. On l'annonce comme une question ouverte, pas comme un résultat.
   if (!is.null(rd) && length(rd) > 0 &&
-      any(grepl("persistance|lente", vapply(rd, as.character, character(1)), ignore.case = TRUE))) {
-    add("Tendance",
-        paste0("La persistance de l'autocorrélation évoque une tendance ; savoir si elle est ",
-               "DÉTERMINISTE ou STOCHASTIQUE demande un test de racine unitaire, à l'étape ",
-               "Stationnarisation."),
-        "warning")
+      any(grepl("persistance|lente|persisten|slow", vapply(rd, as.character, character(1)), ignore.case = TRUE))) {
+    add(tr_("explore_volet_trend"), tr_("explore_synth_trend_warning"), "warning")
   }
 
   missing <- character(0)
-  if (is.null(ds$suggested))    missing <- c(missing, "Décomposition")
+  if (is.null(ds$suggested))    missing <- c(missing, tr_("explore_volet_decomposition"))
   if (is.null(trec$method))     missing <- c(missing, "Variance & transformation")
-  if (is.null(se$value))        missing <- c(missing, "Saisonnalité")
-  if (is.null(rd) || length(rd) == 0) missing <- c(missing, "Autocorrélations")
+  if (is.null(se$value))        missing <- c(missing, tr_("explore_volet_seasonality"))
+  if (is.null(rd) || length(rd) == 0) missing <- c(missing, tr_("explore_volet_acf"))
 
   list(series = name, label = series_label(tr, name),
        items = items, n_items = length(items),
        missing_volets = as.list(missing),
-       caveat_fr = paste0("Toutes ces lectures sont des hypothèses de travail, formulées au ",
-                          "conditionnel : aucun test formel n'a encore été mené. Elles orientent ",
-                          "la Préparation et seront tranchées à la Stationnarisation."))
+       caveat_fr = tr_("explore_synth_caveat"))
 }

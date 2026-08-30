@@ -50,31 +50,38 @@ DYN_MODELS <- c("var", "vecm")   # seules familles porteuses d'une dynamique de 
 # GARDE COMMUNE — session + run VAR/VECM
 # ==============================================================================
 
+#' Libellé affiché d'un run VAR/VECM, RELOCALISÉ à la lecture : `meta$label_fr`
+#' a été figé dans la langue de la requête qui a estimé le modèle à l'étape 5.
+dyn_run_label <- function(rec) {
+  m <- registry_find(rec$model_id %||% "")
+  if (!is.null(m)) return(model_localize(m)$label_fr)
+  rec$meta$label_fr %||% rec$model_id
+}
+
 .dyn_guard <- function(body, res) {
   sid <- body$sid
   if (is.null(sid) || !session_exists(sid)) {
     res$status <- 404
     return(list(err = list(error = TRUE,
-      message_fr = "Session introuvable ou expirée. Importez de nouveau vos données.")))
+      message_fr = tr_("dyn_session_expired"))))
   }
   sp <- stationarity_prepared(sid)
   if (is.null(sp)) {
     res$status <- 400
     return(list(err = list(error = TRUE,
-      message_fr = "Aucune série préparée : terminez la Préparation puis la Stationnarisation avant l'analyse dynamique.")))
+      message_fr = tr_("dyn_no_prepared"))))
   }
   run_id <- as.character(body$run_id %||% "")[1]
   rec <- if (nzchar(run_id)) runs_get(sid, run_id) else NULL
   if (is.null(rec)) {
     res$status <- 404
     return(list(err = list(error = TRUE,
-      message_fr = "Modèle estimé introuvable : il a peut-être expiré (session de 4 h) ou l'identifiant est invalide. Réestimez un modèle multivarié à l'étape 5.")))
+      message_fr = tr_("dyn_run_not_found"))))
   }
   if (!(rec$model_id %in% DYN_MODELS)) {
     res$status <- 400
     return(list(err = list(error = TRUE,
-      message_fr = sprintf("L'analyse dynamique décrit les interactions d'un SYSTÈME de variables : elle exige un VAR ou un VECM. Le modèle choisi (« %s ») est d'une autre famille. Estimez un VAR ou un VECM dans le module Multivarié de l'étape 5.",
-                           rec$meta$label_fr %||% rec$model_id))))
+      message_fr = tr_("dyn_wrong_family", dyn_run_label(rec)))))
   }
   list(sid = sid, sp = sp, rec = rec, run_id = run_id)
 }
@@ -122,15 +129,14 @@ dyn_var_rep <- function(sid, sp, rec, order = NULL, res) {
     fit <- tryCatch(vars::VAR(data, p = p, type = type), error = function(e) e)
     if (inherits(fit, "error")) {
       res$status <- 400
-      return(list(err = list(error = TRUE, message_fr = sprintf(
-        "Le VAR n'a pas pu être reconstruit pour l'analyse dynamique : %s", conditionMessage(fit)))))
+      return(list(err = list(error = TRUE,
+        message_fr = tr_("dyn_var_rebuild_failed", conditionMessage(fit)))))
     }
     return(c(base, list(
       object = fit, is_vecm = FALSE, p = p, data = data, dates = dates,
-      scale_fr = if (d > 0) sprintf("séries préparées, différenciées %d fois", d)
-                 else "séries préparées de niveau",
-      representation_fr = sprintf("VAR(%d) estimé à l'étape 5 (termes : %s%s).", p, type,
-        if (d > 0) sprintf(", séries différenciées d=%d", d) else ""))))
+      scale_fr = if (d > 0) tr_("dyn_scale_differenced", d) else tr_("dyn_scale_level"),
+      representation_fr = tr_("dyn_representation_var", p, type,
+        if (d > 0) tr_("dyn_representation_var_diff", d) else ""))))
   }
 
   # ---- VECM → représentation VAR de niveau -----------------------------------
@@ -140,22 +146,20 @@ dyn_var_rep <- function(sid, sp, rec, order = NULL, res) {
                  error = function(e) e)
   if (inherits(jo, "error")) {
     res$status <- 400
-    return(list(err = list(error = TRUE, message_fr = sprintf(
-      "Le VECM n'a pas pu être reconstruit pour l'analyse dynamique : %s", conditionMessage(jo)))))
+    return(list(err = list(error = TRUE,
+      message_fr = tr_("dyn_vecm_rebuild_failed", conditionMessage(jo)))))
   }
   fit <- tryCatch(vars::vec2var(jo, r = r), error = function(e) e)
   if (inherits(fit, "error")) {
     res$status <- 400
-    return(list(err = list(error = TRUE, message_fr = sprintf(
-      "La conversion du VECM en représentation VAR a échoué : %s", conditionMessage(fit)))))
+    return(list(err = list(error = TRUE,
+      message_fr = tr_("dyn_vec2var_failed", conditionMessage(fit)))))
   }
   c(base, list(
     object = fit, is_vecm = TRUE, p = K, rank = r, ca_jo = jo,
     data = M, dates = mm$dates,
-    scale_fr = "séries préparées de niveau I(1), liées par la relation de cointégration",
-    representation_fr = sprintf(
-      "VECM (K=%d, rang r=%d) converti en REPRÉSENTATION VAR de niveau : c'est sous cette forme que les impulsions se propagent. La relation de cointégration continue d'agir : elle ramène les variables vers leur équilibre de long terme, ce qui rend les réponses convergentes.",
-      K, r)))
+    scale_fr = tr_("dyn_scale_vecm"),
+    representation_fr = tr_("dyn_representation_vecm", K, r)))
 }
 
 #' Index (1..K) d'une série dans la représentation ; NA si absente.
@@ -229,14 +233,12 @@ dyn_irf <- function(vr, impulse, response, n_ahead = 12L, ortho = TRUE,
         n_significant = sum(sig),
         peak_horizon = pk - 1L, peak_value = v[pk],
         peak_significant = isTRUE(sig[pk]),
-        sign_fr = if (v[pk] > 0) "positive" else "négative",
-        reading_fr = if (!any(sig)) sprintf(
-            "Un choc sur « %s » ne déplace pas « %s » de façon distinguable de zéro : l'intervalle de confiance contient zéro à tous les horizons.",
-            unname(lbl_of[[i_id]]), unname(lbl_of[[r_id]]))
-          else sprintf(
-            "Un choc sur « %s » fait réagir « %s » de façon %s, avec une réponse maximale de %s à l'horizon %d ; la réponse reste distinguable de zéro sur %d horizon(s).",
+        sign_fr = if (v[pk] > 0) tr_("dyn_sign_positive") else tr_("dyn_sign_negative"),
+        reading_fr = if (!any(sig))
+            tr_("dyn_irf_reading_flat", unname(lbl_of[[i_id]]), unname(lbl_of[[r_id]]))
+          else tr_("dyn_irf_reading",
             unname(lbl_of[[i_id]]), unname(lbl_of[[r_id]]),
-            if (v[pk] > 0) "positive" else "négative",
+            if (v[pk] > 0) tr_("dyn_sign_positive") else tr_("dyn_sign_negative"),
             formatC(v[pk], format = "f", digits = 4), pk - 1L, sum(sig)))
     }
   }
@@ -244,9 +246,7 @@ dyn_irf <- function(vr, impulse, response, n_ahead = 12L, ortho = TRUE,
   list(rows = df, pairs = pairs,
        ortho = isTRUE(ortho), cumulative = isTRUE(cumulative),
        n_ahead = n_ahead, runs = runs, ci = ci,
-       shock_fr = if (isTRUE(ortho))
-         "choc structurel d'un écart-type (orthogonalisation de Cholesky)"
-       else "choc d'une unité sur l'innovation de forme réduite (sans orthogonalisation)")
+       shock_fr = if (isTRUE(ortho)) tr_("dyn_shock_ortho") else tr_("dyn_shock_reduced"))
 }
 
 # ==============================================================================
@@ -286,17 +286,16 @@ dyn_fevd <- function(vr, n_ahead = 12L) {
     top_fr <- if (length(others) == 0) "" else {
       oo <- others[order(others, decreasing = TRUE)]
       paste(vapply(seq_along(oo), function(i)
-        sprintf("%.1f %% des chocs sur « %s »", 100 * oo[i], names(oo)[i]),
+        tr_("dyn_fevd_share_of", 100 * oo[i], names(oo)[i]),
         character(1)), collapse = ", ")
     }
     readings[[length(readings) + 1L]] <- list(
       response = resp_id, response_label = own, horizon = nrow(Mk),
       own_share = unname(last[own] %||% NA_real_),
       shares = lapply(o, function(i) list(impulse_label = names(last)[i], share = unname(last[i]))),
-      reading_fr = sprintf(
-        "À l'horizon %d, %.1f %% de la variance de l'erreur de prévision de « %s » provient de ses propres chocs%s.",
+      reading_fr = tr_("dyn_fevd_reading",
         nrow(Mk), 100 * (last[own] %||% NA_real_), own,
-        if (nzchar(top_fr)) paste0(" ; le reste vient de ", top_fr) else ""))
+        if (nzchar(top_fr)) paste0(tr_("dyn_fevd_rest_from"), top_fr) else ""))
   }
   list(rows = do.call(rbind, rows), readings = readings, n_ahead = n_ahead)
 }
@@ -354,28 +353,23 @@ dyn_granger_pair <- function(vr, cause, effect, aux = NULL) {
   reject <- is.finite(pval) && pval < 0.05
 
   method_fr <- if (toda)
-    sprintf("Procédure de Toda-Yamamoto : VAR de niveau à %d retards (%d + %d retard(s) excédentaire(s) non testé(s)), test de Wald sur les %d premiers.",
-            p_test + aux$dmax, p_test, aux$dmax, p_test)
+    tr_("dyn_granger_method_toda", p_test + aux$dmax, p_test, aux$dmax, p_test)
   else
-    sprintf("Test de Fisher de nullité conjointe des %d retard(s) de « %s » dans l'équation de « %s ».", q, lc, le)
+    tr_("dyn_granger_method_f", q, lc, le)
 
   verdict_fr <- if (!is.finite(pval))
-    "Test non calculable sur cette paire."
-  else if (reject) sprintf(
-    "Le passé de « %s » aide à prévoir « %s » (p = %s) : il y a précédence prédictive. Cela ne démontre PAS un mécanisme économique de « %s » vers « %s ».",
-    lc, le, fmt_p_fr(pval), lc, le)
-  else sprintf(
-    "Le passé de « %s » n'améliore pas la prévision de « %s » (p = %s) : aucune précédence prédictive détectée, une fois le passé de « %s » pris en compte.",
-    lc, le, fmt_p_fr(pval), le)
+    tr_("dyn_granger_not_computable")
+  else if (reject) tr_("dyn_granger_reject", lc, le, fmt_p_fr(pval), lc, le)
+  else tr_("dyn_granger_no_reject", lc, le, fmt_p_fr(pval), le)
 
   list(cause = cause, effect = effect, cause_label = lc, effect_label = le,
        stat = stat, stat_label = stat_label, df = q, p_value = pval,
        reject = reject, toda_yamamoto = toda, method_fr = method_fr,
        test_card = .tc(
          id = sprintf("granger_%s_%s", cause, effect),
-         label_fr = sprintf("Causalité de Granger : « %s » → « %s »", lc, le),
-         h0_fr = sprintf("H0 : « %s » ne cause pas « %s » au sens de Granger (les retards de « %s » sont conjointement nuls dans l'équation de « %s »).", lc, le, lc, le),
-         h1_fr = sprintf("H1 : au moins un retard de « %s » contribue à expliquer « %s ».", lc, le),
+         label_fr = tr_("dyn_granger_label", lc, le),
+         h0_fr = tr_("dyn_granger_h0", lc, le, lc, le),
+         h1_fr = tr_("dyn_granger_h1", lc, le),
          stat = stat, pvalue = pval, reject = reject,
          stat_label = stat_label, message_fr = verdict_fr))
 }
@@ -393,10 +387,9 @@ dyn_granger_all <- function(sp, vr) {
   n_sig <- sum(vapply(cells, function(c) isTRUE(c$reject), logical(1)))
   list(cells = cells, n_tests = length(cells), n_significant = n_sig,
        toda_yamamoto = isTRUE(vr$is_vecm),
-       summary_fr = if (length(cells) == 0) "Aucune paire testable."
-         else sprintf("%d relation(s) de précédence prédictive retenue(s) sur %d paire(s) testée(s), au seuil de 5 %%.",
-                      n_sig, length(cells)),
-       warning_fr = "La causalité de Granger est une PRÉCÉDENCE PRÉDICTIVE, pas une causalité structurelle : elle dit que le passé de X aide à prévoir Y, pas que X agit sur Y. Une troisième variable omise, ou une anticipation des agents, produit le même résultat.")
+       summary_fr = if (length(cells) == 0) tr_("dyn_granger_no_pair")
+         else tr_("dyn_granger_summary", n_sig, length(cells)),
+       warning_fr = tr_("dyn_granger_warning"))
 }
 
 # ==============================================================================
@@ -425,7 +418,7 @@ dyn_scenario <- function(sid, sp, vr, shocks, h = 12L) {
   # ---- Prévision de référence (chocs futurs nuls) ----
   pr <- tryCatch(stats::predict(vr$object, n.ahead = h), error = function(e) e)
   if (inherits(pr, "error"))
-    return(list(err_fr = sprintf("La prévision de référence a échoué : %s", conditionMessage(pr))))
+    return(list(err_fr = tr_("dyn_ref_forecast_failed", conditionMessage(pr))))
   ref <- vapply(vr$colnames, function(c) as.numeric(pr$fcst[[c]][, "fcst"]), numeric(h))
   ref <- matrix(ref, nrow = h, ncol = vr$K, dimnames = list(NULL, vr$series))
 
@@ -435,22 +428,19 @@ dyn_scenario <- function(sid, sp, vr, shocks, h = 12L) {
     s <- shocks[[i]]
     v <- as.character(s$variable %||% "")[1]
     iv <- dyn_idx(vr, v)
-    if (is.na(iv)) return(list(err_fr = sprintf(
-      "Le choc n° %d porte sur une variable absente du système : « %s ».", i, v)))
+    if (is.na(iv)) return(list(err_fr = tr_("dyn_shock_unknown_var", i, v)))
     size <- suppressWarnings(as.numeric(s$size %||% NA))
-    if (!is.finite(size) || size == 0) return(list(err_fr = sprintf(
-      "Le choc n° %d sur « %s » n'a pas d'ampleur exploitable : indiquez une valeur non nulle.",
-      i, dyn_label(vr, v))))
+    if (!is.finite(size) || size == 0) return(list(err_fr =
+      tr_("dyn_shock_bad_size", i, dyn_label(vr, v))))
     unit <- if (identical(as.character(s$unit %||% "sd")[1], "units")) "units" else "sd"
     dt <- suppressWarnings(as.Date(as.character(s$date_future %||% "")[1]))
     k <- if (is.na(dt)) NA_integer_ else match(dt, future)
-    if (is.na(k)) return(list(err_fr = sprintf(
-      "La date du choc n° %d (« %s ») n'est pas une date de l'horizon de simulation : choisissez une date entre %s et %s.",
+    if (is.na(k)) return(list(err_fr = tr_("dyn_shock_bad_date",
       i, as.character(s$date_future %||% ""), format(future[1]), format(future[h]))))
     sh[[length(sh) + 1L]] <- list(variable = v, label = dyn_label(vr, v), index = iv,
                                   size = size, unit = unit, step = k, date = future[k])
   }
-  if (length(sh) == 0) return(list(err_fr = "Aucun choc défini : ajoutez au moins un choc pour simuler."))
+  if (length(sh) == 0) return(list(err_fr = tr_("dyn_no_shock")))
 
   # ---- Matrices d'impulsion (une seule fois pour tous les chocs) ----
   need_sd <- any(vapply(sh, function(s) identical(s$unit, "sd"), logical(1)))
@@ -458,7 +448,7 @@ dyn_scenario <- function(sid, sp, vr, shocks, h = 12L) {
   Psi_a <- if (need_sd) tryCatch(vars::Psi(vr$object, nstep = h), error = function(e) NULL) else NULL
   Phi_a <- if (need_un) tryCatch(vars::Phi(vr$object, nstep = h), error = function(e) NULL) else NULL
   if ((need_sd && is.null(Psi_a)) || (need_un && is.null(Phi_a)))
-    return(list(err_fr = "Les matrices de réponse du système n'ont pas pu être calculées pour ce modèle."))
+    return(list(err_fr = tr_("dyn_psi_failed")))
 
   # ---- Superposition des réponses ----
   dev <- matrix(0, nrow = h, ncol = vr$K, dimnames = list(NULL, vr$series))
@@ -472,11 +462,14 @@ dyn_scenario <- function(sid, sp, vr, shocks, h = 12L) {
 
   # ---- Tables & lignes de graphique ----
   lbl <- stats::setNames(vr$labels, vr$series)
+  # `kind` est à la fois le texte de la légende ET la clé des palettes nommées de
+  # plot_scenario() : les deux fichiers doivent lire la MÊME clé i18n.
+  kind_ref <- tr_("dyn_kind_reference"); kind_scen <- tr_("dyn_kind_scenario")
   rows <- do.call(rbind, lapply(vr$series, function(s) rbind(
     data.frame(date = future, variable = s, variable_label = unname(lbl[[s]]),
-               kind = "Référence", value = as.numeric(ref[, s]), stringsAsFactors = FALSE),
+               kind = kind_ref, value = as.numeric(ref[, s]), stringsAsFactors = FALSE),
     data.frame(date = future, variable = s, variable_label = unname(lbl[[s]]),
-               kind = "Scénario", value = as.numeric(scen[, s]), stringsAsFactors = FALSE))))
+               kind = kind_scen, value = as.numeric(scen[, s]), stringsAsFactors = FALSE))))
 
   n_hist <- min(length(vr$dates), max(12L, 3L * h))
   hist_idx <- (length(vr$dates) - n_hist + 1L):length(vr$dates)
@@ -498,24 +491,23 @@ dyn_scenario <- function(sid, sp, vr, shocks, h = 12L) {
     list(variable = s, variable_label = unname(lbl[[s]]),
          peak_date = format(future[pk]), peak_deviation = d[pk],
          final_deviation = d[h],
-         reading_fr = if (abs(d[pk]) < 1e-10) sprintf(
-             "« %s » n'est pas affectée par ce ou ces chocs.", unname(lbl[[s]]))
-           else sprintf(
-             "« %s » s'écarte de sa trajectoire de référence de %s au maximum (%s), et de %s en fin d'horizon.",
+         reading_fr = if (abs(d[pk]) < 1e-10)
+             tr_("dyn_impact_none", unname(lbl[[s]]))
+           else tr_("dyn_impact_reading",
              unname(lbl[[s]]), formatC(d[pk], format = "f", digits = 4), format(future[pk]),
              formatC(d[h], format = "f", digits = 4)))
   })
 
-  shocks_fr <- paste(vapply(sh, function(s) sprintf(
-    "%+g %s sur « %s » en %s", s$size,
-    if (identical(s$unit, "sd")) "écart-type" else "unité(s)", s$label, format(s$date)),
+  shocks_fr <- paste(vapply(sh, function(s) tr_("dyn_shock_desc", s$size,
+    if (identical(s$unit, "sd")) tr_("dyn_unit_sd") else tr_("dyn_unit_units"),
+    s$label, format(s$date)),
     character(1)), collapse = " ; ")
 
   list(rows = rows, history = hist, deviations = deviations, impacts = impacts,
        shocks = sh, future_dates = future, h = h,
        shocks_fr = shocks_fr,
-       method_fr = "Le modèle étant linéaire, l'écart entre la trajectoire sous choc et la trajectoire de référence est exactement la réponse du système au choc, décalée à sa date. Plusieurs chocs s'additionnent.",
-       summary_fr = sprintf("Scénario : %s. %s", shocks_fr,
+       method_fr = tr_("dyn_scenario_method"),
+       summary_fr = tr_("dyn_scenario_summary", shocks_fr,
          paste(vapply(impacts, function(i) i$reading_fr, character(1)), collapse = " ")))
 }
 
@@ -563,51 +555,45 @@ dyn_interpretation_scaffold <- function(sid) {
     sig <- Filter(function(p) isTRUE(p$any_significant), irf$pairs)
     sig <- Filter(function(p) !identical(p$impulse, p$response), sig)
     sections[[length(sections) + 1L]] <- list(
-      id = "irf", title_fr = "Réponses aux impulsions retenues",
+      id = "irf", title_fr = tr_("dyn_sc_irf_title"),
       empty = length(sig) == 0,
-      points_fr = if (length(sig) == 0)
-          "Aucune réponse croisée n'est distinguable de zéro : les variables réagissent surtout à leurs propres chocs."
+      points_fr = if (length(sig) == 0) tr_("dyn_sc_irf_empty")
         else vapply(sig, function(p) p$reading_fr, character(1)),
-      note_fr = sprintf("Chocs : %s. Ordre d'identification : %s.",
-                        irf$shock_fr %||% "—", irf$order_fr %||% "—"))
-  } else gaps <- c(gaps, "les réponses aux impulsions (volet ①)")
+      note_fr = tr_("dyn_sc_irf_note", irf$shock_fr %||% "—", irf$order_fr %||% "—"))
+  } else gaps <- c(gaps, tr_("dyn_gap_irf"))
 
   # --- FEVD dominantes ---
   if (!is.null(fevd) && length(fevd$readings %||% list()) > 0) {
     sections[[length(sections) + 1L]] <- list(
-      id = "fevd", title_fr = "Sources de la variance de prévision",
+      id = "fevd", title_fr = tr_("dyn_sc_fevd_title"),
       empty = FALSE,
       points_fr = vapply(fevd$readings, function(r) r$reading_fr, character(1)),
-      note_fr = sprintf("Horizon de décomposition : %s périodes.", fevd$n_ahead %||% "—"))
-  } else gaps <- c(gaps, "la décomposition de la variance (volet ②)")
+      note_fr = tr_("dyn_sc_fevd_note", fevd$n_ahead %||% "—"))
+  } else gaps <- c(gaps, tr_("dyn_gap_fevd"))
 
   # --- Causalités retenues ---
   if (!is.null(granger) && length(granger$cells %||% list()) > 0) {
     kept <- Filter(function(c) isTRUE(c$reject), granger$cells)
     sections[[length(sections) + 1L]] <- list(
-      id = "granger", title_fr = "Précédences prédictives retenues",
+      id = "granger", title_fr = tr_("dyn_sc_granger_title"),
       empty = length(kept) == 0,
-      points_fr = if (length(kept) == 0)
-          "Aucune relation de précédence prédictive n'est significative au seuil de 5 %."
-        else vapply(kept, function(c) sprintf("« %s » précède « %s » (p = %s).",
+      points_fr = if (length(kept) == 0) tr_("dyn_sc_granger_empty")
+        else vapply(kept, function(c) tr_("dyn_sc_granger_point",
                     c$cause_label, c$effect_label, fmt_p_fr(c$p_value)), character(1)),
       note_fr = granger$warning_fr %||% "")
-  } else gaps <- c(gaps, "la causalité de Granger (volet ③)")
+  } else gaps <- c(gaps, tr_("dyn_gap_granger"))
 
   # --- Écarts de scénario ---
   if (length(scen) > 0) {
     sections[[length(sections) + 1L]] <- list(
-      id = "scenario", title_fr = "Scénarios simulés",
+      id = "scenario", title_fr = tr_("dyn_sc_scenario_title"),
       empty = FALSE,
       points_fr = vapply(scen, function(s) s$summary_fr %||% "", character(1)),
-      note_fr = "Écarts mesurés par rapport à la prévision de référence du même modèle.")
-  } else gaps <- c(gaps, "les scénarios (volet ④)")
+      note_fr = tr_("dyn_sc_scenario_note"))
+  } else gaps <- c(gaps, tr_("dyn_gap_scenario"))
 
   questions_fr <- list(
-    "Les réponses observées vont-elles dans le sens attendu par la théorie économique ? Si non, quelle hypothèse (ordre d'identification, variable omise, échelle des données) pourrait l'expliquer ?",
-    "L'ordre d'identification retenu est-il défendable : la première variable est-elle bien celle qui ne réagit pas dans la période aux autres ?",
-    "Les précédences prédictives retenues correspondent-elles à un mécanisme économique, ou peuvent-elles venir d'une troisième variable non incluse ?",
-    "La vitesse de retour à l'équilibre après un choc est-elle plausible au vu de la fréquence des données ?")
+    tr_("dyn_q_theory"), tr_("dyn_q_order"), tr_("dyn_q_granger"), tr_("dyn_q_speed"))
 
   list(available = TRUE,
        model_fr = d$model_fr %||% NA_character_,
@@ -616,7 +602,6 @@ dyn_interpretation_scaffold <- function(sid) {
        order_fr = d$order_fr %||% NA_character_,
        sections = sections,
        gaps_fr = if (length(gaps) == 0) character(0)
-         else sprintf("Volet(s) non encore consulté(s) : %s. La synthèse ne reprend que des résultats effectivement calculés.",
-                      paste(gaps, collapse = ", ")),
+         else tr_("dyn_gaps_note", paste(gaps, collapse = ", ")),
        questions_fr = questions_fr)
 }

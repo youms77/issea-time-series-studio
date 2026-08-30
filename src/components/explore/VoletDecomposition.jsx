@@ -17,6 +17,7 @@
    ========================================================================== */
 
 import { useCallback, useEffect, useState } from 'react'
+import { useTranslation } from 'react-i18next'
 import { Layers, Lightbulb } from 'lucide-react'
 import { Section, Card, Badge, Alert, cn } from '../shared/ui.jsx'
 import GgPlot from '../shared/GgPlot.jsx'
@@ -27,12 +28,12 @@ import { exploreInfo } from '../../content/exploreInfo.js'
 import { asText } from '../../lib/normalize.js'
 import { api } from '../../lib/api.js'
 
-const SCHEMES = [
-  { value: 'additive', label: 'Additive', hint: 'y = tendance + saison + résidu' },
-  { value: 'multiplicative', label: 'Multiplicative', hint: 'y = tendance × saison × résidu' },
-]
-
 export default function VoletDecomposition({ sid, series, active, onActive }) {
+  const { t } = useTranslation('explore')
+  const SCHEMES = [
+    { value: 'additive', label: t('decomposition.schemeAdditive'), hint: t('decomposition.schemeAdditiveHint') },
+    { value: 'multiplicative', label: t('decomposition.schemeMultiplicative'), hint: t('decomposition.schemeMultiplicativeHint') },
+  ]
   const [scheme, setScheme] = useState('additive')
   const [onLog, setOnLog] = useState(false)
   const [meta, setMeta] = useState(null)
@@ -67,11 +68,9 @@ export default function VoletDecomposition({ sid, series, active, onActive }) {
 
   return (
     <Section
-      eyebrow="Volet"
-      title={trendCycle ? 'Tendance & cycle' : 'Décomposition'}
-      subtitle={trendCycle
-        ? "Sans composante saisonnière à extraire, la question utile devient : quelle est la tendance de fond, et de combien la série s'en écarte-t-elle ? Le filtre de Hodrick-Prescott sépare les deux. C'est la lecture qu'un macroéconomiste fait d'une série annuelle."
-        : "Séparer la série en tendance, composante saisonnière et résidu (STL). C'est ici que se lit la nature du schéma, additif ou multiplicatif : cette lecture oriente la transformation du volet suivant."}
+      eyebrow={t('lecture.eyebrow')}
+      title={trendCycle ? t('decomposition.trendCycleTitle') : t('decomposition.title')}
+      subtitle={trendCycle ? t('decomposition.trendCycleSubtitle') : t('decomposition.subtitle')}
     >
       <SeriesActiveChips series={series} active={active} onChange={onActive} />
 
@@ -81,7 +80,7 @@ export default function VoletDecomposition({ sid, series, active, onActive }) {
             <Layers size={13} strokeWidth={2} />
           </span>
           <h3 className="text-[14px] font-semibold text-fg">
-            {trendCycle ? 'Composantes (tendance et cycle)' : 'Composantes (STL)'}
+            {trendCycle ? t('decomposition.componentsTrendCycle') : t('decomposition.componentsStl')}
           </h3>
           <InfoPopover entry={trendCycle ? exploreInfo.trend_cycle : exploreInfo.decomposition} />
         </div>
@@ -91,7 +90,7 @@ export default function VoletDecomposition({ sid, series, active, onActive }) {
           {/* Le schéma additif/multiplicatif n'a de sens qu'avec une saison à
               séparer : sans elle, il n'y a rien à multiplier. */}
           <div className={cn('flex items-center gap-2', trendCycle && 'hidden')}>
-            <span className="text-[12px] text-subtle">Schéma</span>
+            <span className="text-[12px] text-subtle">{t('decomposition.schemeLabel')}</span>
             <div className="flex gap-1.5">
               {SCHEMES.map((s) => (
                 <button
@@ -114,15 +113,13 @@ export default function VoletDecomposition({ sid, series, active, onActive }) {
           </div>
 
           <div className="flex items-center gap-2">
-            <span className="text-[12px] text-subtle">Échelle</span>
+            <span className="text-[12px] text-subtle">{t('decomposition.scaleLabel')}</span>
             <button
               type="button"
               onClick={() => setOnLog((v) => !v)}
               aria-pressed={!isMult && onLog}
               disabled={isMult}
-              title={isMult
-                ? 'Le schéma multiplicatif travaille déjà en logarithme : la bascule serait redondante.'
-                : 'Afficher la décomposition en échelle logarithmique.'}
+              title={isMult ? t('decomposition.scaleDisabledTitle') : t('decomposition.scaleEnabledTitle')}
               className={cn(
                 'px-3 py-1.5 rounded-token text-[12.5px] font-medium border transition-colors duration-token',
                 !isMult && onLog
@@ -131,7 +128,7 @@ export default function VoletDecomposition({ sid, series, active, onActive }) {
                 isMult && 'opacity-45 cursor-not-allowed hover:text-muted hover:bg-transparent',
               )}
             >
-              Logarithmique
+              {t('decomposition.logarithmic')}
             </button>
           </div>
 
@@ -141,7 +138,7 @@ export default function VoletDecomposition({ sid, series, active, onActive }) {
               fasse en connaissant son point de départ. */}
           {trendCycle && (
             <div className="flex items-center gap-2">
-              <span className="text-[12px] text-subtle">Lissage λ</span>
+              <span className="text-[12px] text-subtle">{t('decomposition.smoothingLambda')}</span>
               <input
                 type="number"
                 min={0.1}
@@ -160,7 +157,7 @@ export default function VoletDecomposition({ sid, series, active, onActive }) {
                   onClick={() => setLambda(null)}
                   className="text-[11.5px] text-accent hover:underline"
                 >
-                  revenir à {meta.lambda_default}
+                  {t('decomposition.backToDefault', { value: meta.lambda_default })}
                 </button>
               )}
             </div>
@@ -168,7 +165,7 @@ export default function VoletDecomposition({ sid, series, active, onActive }) {
 
           <div className="flex-1" />
           <Badge tone={trendCycle ? 'info' : isMult ? 'info' : 'neutral'}>
-            {trendCycle ? 'y = tendance + cycle' : isMult ? 'y = T × S × R' : 'y = T + S + R'}
+            {trendCycle ? t('decomposition.badgeTrendCycle') : isMult ? t('decomposition.badgeMultiplicative') : t('decomposition.badgeAdditive')}
           </Badge>
         </div>
 
@@ -178,7 +175,7 @@ export default function VoletDecomposition({ sid, series, active, onActive }) {
 
         {refusal && (
           <div className="mt-3">
-            <Alert tone="warning" title="Schéma multiplicatif impossible">{refusal}</Alert>
+            <Alert tone="warning" title={t('decomposition.multiplicativeImpossible')}>{refusal}</Alert>
           </div>
         )}
 
@@ -194,19 +191,19 @@ export default function VoletDecomposition({ sid, series, active, onActive }) {
 
         {meta?.available && (
           <div className="mt-4 pt-4 border-t border-border grid sm:grid-cols-2 gap-x-8 gap-y-3 max-w-xl">
-            <Gauge01 label="Force de tendance (Ft)" value={meta.Ft}
-                     hint="Part de structure expliquée par la tendance." />
+            <Gauge01 label={t('decomposition.trendForce')} value={meta.Ft}
+                     hint={t('decomposition.trendForceHint')} />
             {meta.seasonal
-              ? <Gauge01 label="Force de saisonnalité (Fs)" value={meta.Fs}
-                         hint="Part de structure expliquée par la saison." />
+              ? <Gauge01 label={t('decomposition.seasonalForce')} value={meta.Fs}
+                         hint={t('decomposition.seasonalForceHint')} />
               : <p className="text-[12px] text-subtle self-center">
-                  Pas de composante saisonnière : la force de saisonnalité est sans objet.
+                  {t('decomposition.noSeasonalComponent')}
                 </p>}
           </div>
         )}
 
         <p className="mt-4 text-[11.5px] text-subtle leading-snug">
-          Aucune transformation n'est appliquée à vos données : ce volet observe, il ne modifie rien.
+          {t('decomposition.noTransformApplied')}
         </p>
       </Card>
     </Section>

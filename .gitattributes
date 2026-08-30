@@ -1,0 +1,31 @@
+# ==============================================================================
+# Fins de ligne : LF dans le dépôt ET dans la copie de travail.
+# ------------------------------------------------------------------------------
+# Sans cette règle, Windows enregistre les fichiers en CRLF, git les stocke tels
+# quels, et l'image Docker reçoit un run.R dont chaque ligne finit par un
+# retour chariot. Sous Linux, `#!/usr/bin/env Rscript\r` désigne un interpréteur
+# nommé « Rscript\r », qui n'existe pas : le conteneur meurt au démarrage avec
+# un message incompréhensible. La règle vaut aussi pour les .R sourcés et les
+# .sh appelés par le Dockerfile.
+# ==============================================================================
+* text=auto eol=lf
+
+# ------------------------------------------------------------------------------
+# Binaires : aucune conversion, sinon le fichier est corrompu silencieusement.
+# ------------------------------------------------------------------------------
+*.png  binary
+*.jpg  binary
+*.jpeg binary
+*.gif  binary
+*.ico  binary
+*.pdf  binary
+*.xlsx binary
+*.xls  binary
+*.docx binary
+*.db   binary
+*.gpkg binary
+*.zip  binary
+*.woff  binary
+*.woff2 binary
+*.ttf  binary
+*.otf  binary

@@ -8,6 +8,7 @@
    ========================================================================== */
 
 import { useEffect, useState } from 'react'
+import { useTranslation } from 'react-i18next'
 import {
   CalendarDays, Check, CircleSlash, ArrowRight,
   CalendarClock, Sigma, AlertTriangle, Scissors, ClipboardList,
@@ -31,15 +32,19 @@ function fmtP(p) {
 
 /* Une ligne du récit d'étape. Même grammaire visuelle que le bloc « Ce que
    l'exploration a observé » : l'utilisateur retrouve un repère connu, la
-   différence étant qu'ici ce sont des ACTIONS et non des observations. */
+   différence étant qu'ici ce sont des ACTIONS et non des observations.
+
+   `item.volet` est un TEXTE venu du backend, déjà traduit selon la langue de la
+   requête : la table porte donc les clés FR ET EN. C'est le seul endroit de ce
+   volet où un texte serveur sert de clé de recherche côté client. */
 const VOLET_ICON = {
-  'Structure temporelle': CalendarClock,
-  'Structure et manquants': CalendarClock,
-  'Valeurs manquantes': CircleSlash,
+  'Structure temporelle': CalendarClock, 'Time structure': CalendarClock,
+  'Structure et manquants': CalendarClock, 'Structure and missing values': CalendarClock,
+  'Valeurs manquantes': CircleSlash, 'Missing values': CircleSlash,
   'Transformation': Sigma,
-  'Points atypiques': AlertTriangle,
-  'Ruptures': Scissors,
-  'Effets de calendrier': CalendarDays,
+  'Points atypiques': AlertTriangle, 'Outlier points': AlertTriangle,
+  'Ruptures': Scissors, 'Breaks': Scissors,
+  'Effets de calendrier': CalendarDays, 'Calendar effects': CalendarDays,
 }
 
 function ActionRow({ item }) {
@@ -68,6 +73,7 @@ export default function VoletFinalisation({
   // et l'intitulé du volet devient « Finalisation » (voir Prepare.jsx).
   calendarNaReason = null,
 }) {
+  const { t } = useTranslation('prepare')
   const { theme } = useTheme()
   const [detect, setDetect] = useState(null)
   const [loading, setLoading] = useState(!calendarNaReason)
@@ -113,7 +119,7 @@ export default function VoletFinalisation({
       const r = await api.prepare.calendarEffectsApply({ sid, series: active, theme, ...dims })
       setApplyResult(r)
     } catch (e) {
-      setError(e?.message || "Le retrait n'a pas abouti.")
+      setError(e?.message || t('final.applyError'))
     } finally {
       setBusy(false)
     }
@@ -128,21 +134,19 @@ export default function VoletFinalisation({
 
   return (
     <Section
-      eyebrow="Volet"
-      title={naMode ? 'Finalisation' : 'Effets de calendrier'}
-      subtitle={naMode
-        ? 'Récapitulatif de ce que la préparation a fait, puis figeage de la version préparée qui servira de base à la Stationnarisation.'
-        : 'Une série mensuelle ou trimestrielle peut varier pour de simples raisons de calendrier (jours ouvrables, année bissextile). On les isole ici (étape optionnelle).'}
+      eyebrow={t('final.eyebrow')}
+      title={naMode ? t('final.titleNa') : t('final.titleCalendar')}
+      subtitle={naMode ? t('final.subtitleNa') : t('final.subtitleCalendar')}
     >
       {!naMode && (
         <PrepareSeriesChips series={series} active={active} onChange={onActive} statusByName={statusByName} />
       )}
 
       {naMode && <HiddenVoletsNote hidden={[{
-        id: 'calendrier', label: 'Effets de calendrier', reason_fr: calendarNaReason,
+        id: 'calendrier', label: t('subSteps.calendrier'), reason_fr: calendarNaReason,
       }]} />}
 
-      {error && <div className="mb-4"><Alert tone="danger" title="Effets de calendrier">{error}</Alert></div>}
+      {error && <div className="mb-4"><Alert tone="danger" title={t('final.errorTitle')}>{error}</Alert></div>}
 
       {naMode ? null : loading ? (
         <div className="skeleton rounded-token-md h-32" />
@@ -151,7 +155,7 @@ export default function VoletFinalisation({
           <div className="flex items-start gap-3">
             <CircleSlash size={18} strokeWidth={1.8} className="text-subtle mt-0.5" />
             <div>
-              <div className="text-[14px] font-medium text-fg">Non applicable pour cette fréquence</div>
+              <div className="text-[14px] font-medium text-fg">{t('final.notApplicable')}</div>
               <p className="text-[13px] text-muted mt-1 leading-relaxed">{detect.message_fr}</p>
             </div>
           </div>
@@ -159,24 +163,24 @@ export default function VoletFinalisation({
       ) : (
         <Card className="p-5">
           <div className="flex items-center gap-2 mb-3">
-            <h3 className="text-[14px] font-semibold text-fg flex-1">Effets détectés</h3>
+            <h3 className="text-[14px] font-semibold text-fg flex-1">{t('final.detectedEffects')}</h3>
             <InfoPopover entry={prepareInfo.calendar_effects} />
           </div>
-          <p className="text-[12px] text-subtle mb-3">Méthode : {detect?.method_fr}.</p>
+          <p className="text-[12px] text-subtle mb-3">{t('final.method', { method: asText(detect?.method_fr) })}</p>
           <ul className="divide-y divide-border">
             {effects.map((e) => (
               <li key={e.name} className="flex items-center gap-3 py-2 text-[13px]">
                 <span className="text-fg flex-1 capitalize">{e.name_fr}</span>
-                <span className="font-mono tabular-nums text-muted">coef {Number(e.coef).toPrecision(3)} · p {fmtP(e.p_value)}</span>
-                {e.significant ? <Badge tone="warning">significatif</Badge> : <Badge tone="neutral">non significatif</Badge>}
+                <span className="font-mono tabular-nums text-muted">{t('final.coefP', { coef: Number(e.coef).toPrecision(3), p: fmtP(e.p_value) })}</span>
+                {e.significant ? <Badge tone="warning">{t('final.significant')}</Badge> : <Badge tone="neutral">{t('final.notSignificant')}</Badge>}
               </li>
             ))}
           </ul>
           <div className="mt-4">
             <Button icon={CalendarDays} loading={busy} onClick={applyEffects} disabled={!detect?.any_significant}>
-              Retirer les effets significatifs
+              {t('final.removeEffects')}
             </Button>
-            {!detect?.any_significant && <span className="ml-3 text-[12px] text-subtle">Aucun effet significatif à retirer.</span>}
+            {!detect?.any_significant && <span className="ml-3 text-[12px] text-subtle">{t('final.nothingToRemove')}</span>}
           </div>
           {/* Sonde de largeur : mesure la place du futur graphique avant l'appel. */}
           <div ref={probeRef} aria-hidden className="h-0" />
@@ -199,15 +203,14 @@ export default function VoletFinalisation({
             return (
               <Card key={s.series} className="p-5">
                 <div className="flex items-center gap-2 mb-1">
-                  <span className="eyebrow">Ce que la préparation a fait</span>
+                  <span className="eyebrow">{t('final.whatPrepareDid')}</span>
                   {stepSummary.length > 1 && (
                     <span className="text-[12.5px] font-medium text-fg truncate">· {s.label}</span>
                   )}
                 </div>
                 {items.length === 0 ? (
                   <p className="mt-2 text-[13px] text-muted leading-relaxed">
-                    Aucune action n'a encore été enregistrée sur cette série. Chaque volet inscrira
-                    ici ce qu'il a effectivement modifié.
+                    {t('final.noActionYet')}
                   </p>
                 ) : (
                   <ul className="mt-2 divide-y divide-border">
@@ -226,14 +229,14 @@ export default function VoletFinalisation({
           <AiQuestionsCard step="prepare" />
         </div>
 
-        {finishError && <div className="mt-6"><Alert tone="warning" title="Préparation incomplète">{finishError}</Alert></div>}
+        {finishError && <div className="mt-6"><Alert tone="warning" title={t('final.incompleteTitle')}>{finishError}</Alert></div>}
 
         <div className="mt-8 flex items-center justify-end gap-3">
           {!allResolved && (
-            <span className="text-[12px] text-subtle">Résolvez chaque volet (①→⑤) pour toutes les séries avant de terminer.</span>
+            <span className="text-[12px] text-subtle">{t('final.resolveAllFirst')}</span>
           )}
           <Button icon={ArrowRight} iconRight loading={finishing} disabled={!allResolved} onClick={onFinish}>
-            Terminer la préparation
+            {t('final.finishButton')}
           </Button>
         </div>
       </div>

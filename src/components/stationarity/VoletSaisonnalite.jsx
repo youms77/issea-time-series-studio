@@ -8,6 +8,7 @@
    ========================================================================== */
 
 import { useEffect, useState } from 'react'
+import { useTranslation } from 'react-i18next'
 import { CircleSlash, Check, Repeat } from 'lucide-react'
 import { useTheme } from '../../context/ThemeContext.jsx'
 import { Section, Card, Button, Alert, Badge } from '../shared/ui.jsx'
@@ -21,7 +22,12 @@ import { api } from '../../lib/api.js'
 
 const fmtP = (p) => (p == null || !isFinite(p) ? '—' : p < 0.001 ? Number(p).toExponential(2) : Number(p).toFixed(3))
 
+// Valeurs d'ENUM échangées avec le backend : jamais traduites, seul leur libellé
+// affiché change de langue (table `seasonality.natures`).
+const NATURES = ['déterministe', 'stochastique']
+
 export default function VoletSaisonnalite({ sid, series, active, onActive, statusByName, onChanged }) {
+  const { t } = useTranslation('stationarity')
   const { theme } = useTheme()
   const [data, setData] = useState(null)
   const [loading, setLoading] = useState(true)
@@ -37,7 +43,7 @@ export default function VoletSaisonnalite({ sid, series, active, onActive, statu
     setLoading(true); setError(null); setData(null); setConfirmed(null)
     api.stationarity.seasonalityDiagnose({ sid, series: active, theme, ...dims })
       .then((r) => { if (!cancelled) setData(r) })
-      .catch((e) => { if (!cancelled) setError(e?.message || 'Le calcul a échoué.') })
+      .catch((e) => { if (!cancelled) setError(e?.message || t('seasonality.computeError')) })
       .finally(() => { if (!cancelled) setLoading(false) })
     return () => { cancelled = true }
   }, [sid, active, theme, dims.width_in])
@@ -49,7 +55,7 @@ export default function VoletSaisonnalite({ sid, series, active, onActive, statu
       setConfirmed(r.confirmed?.value || nature)
       onChanged?.()
     } catch (e) {
-      setError(e?.message || "La confirmation n'a pas abouti.")
+      setError(e?.message || t('seasonality.confirmError'))
     } finally {
       setSaving(false)
     }
@@ -57,15 +63,17 @@ export default function VoletSaisonnalite({ sid, series, active, onActive, statu
 
   const hegy = data?.hegy
   const proposed = data?.proposed_nature
+  // Libellé affiché d'une valeur d'enum ; une valeur inattendue s'affiche telle quelle.
+  const natureLabel = (v) => (NATURES.includes(v) ? t(`seasonality.natures.${v}`) : v)
 
   return (
     <Section
-      eyebrow="Volet" title="Nature de la saisonnalité"
-      subtitle="L'existence de la saisonnalité est acquise (Exploration). On tranche ici une autre question : est-elle stable (déterministe) ou évolutive (stochastique) ?"
+      eyebrow={t('seasonality.eyebrow')} title={t('seasonality.title')}
+      subtitle={t('seasonality.subtitle')}
     >
       <PrepareSeriesChips series={series} active={active} onChange={onActive} statusByName={statusByName} />
 
-      {error && <div className="mb-4"><Alert tone="danger" title="Saisonnalité">{error}</Alert></div>}
+      {error && <div className="mb-4"><Alert tone="danger" title={t('seasonality.errorTitle')}>{error}</Alert></div>}
 
       {loading ? (
         <div className="skeleton rounded-token-md h-48" />
@@ -74,9 +82,9 @@ export default function VoletSaisonnalite({ sid, series, active, onActive, statu
           <div className="flex items-start gap-3">
             <CircleSlash size={18} strokeWidth={1.8} className="text-subtle mt-0.5" />
             <div>
-              <div className="text-[14px] font-medium text-fg">Sans objet pour cette série</div>
+              <div className="text-[14px] font-medium text-fg">{t('seasonality.skipTitle')}</div>
               <p className="text-[13px] text-muted mt-1 leading-relaxed">{data.message_fr}</p>
-              <p className="text-[12px] text-subtle mt-2">Ce volet est automatiquement considéré comme résolu.</p>
+              <p className="text-[12px] text-subtle mt-2">{t('seasonality.skipAutoResolved')}</p>
             </div>
           </div>
         </Card>
@@ -84,24 +92,25 @@ export default function VoletSaisonnalite({ sid, series, active, onActive, statu
         <>
           {/* Rappel de l'exploration */}
           <Card className="p-5 mb-4" style={{ backgroundColor: 'var(--surface-2)' }}>
-            <span className="eyebrow">Rappel de l'exploration (aucun recalcul)</span>
+            <span className="eyebrow">{t('seasonality.reminderEyebrow')}</span>
             <div className="mt-2 flex flex-wrap gap-x-6 gap-y-1.5 text-[13px] text-muted">
-              <span>Kruskal-Wallis : p = <span className="font-mono text-fg">{fmtP(data?.reminder?.kw_p_value)}</span> → saisonnalité présente</span>
+              <span>{t('seasonality.reminderKw')}<span className="font-mono text-fg">{fmtP(data?.reminder?.kw_p_value)}</span>{t('seasonality.reminderKwAfter')}</span>
               {data?.reminder?.nature_add_mult && (
-                <span>Nature (additive/multiplicative) : <span className="text-fg">{data.reminder.nature_add_mult}</span></span>
+                <span>{t('seasonality.reminderNature')}<span className="text-fg">{data.reminder.nature_add_mult}</span></span>
               )}
             </div>
           </Card>
 
           {/* Test HEGY */}
           <TestCard
-            name="Test HEGY (racine unitaire saisonnière)"
+            name={t('seasonality.hegyName')}
             h0={data?.h0_fr}
             h1={data?.h1_fr}
             stats={[
-              { label: 'Méthode', value: hegy?.available ? 'HEGY (uroot)' : 'OCSB (repli)' },
-              ...(hegy?.p_zero != null ? [{ label: 'p (fréq. zéro)', value: fmtP(hegy.p_zero) }] : []),
-              { label: 'nsdiffs → D', value: data?.nsdiffs_D ?? '—' },
+              { label: t('seasonality.statMethod'),
+                value: hegy?.available ? t('seasonality.methodHegy') : t('seasonality.methodOcsb') },
+              ...(hegy?.p_zero != null ? [{ label: t('seasonality.statPZero'), value: fmtP(hegy.p_zero) }] : []),
+              { label: t('seasonality.statNsdiffs'), value: data?.nsdiffs_D ?? '—' },
             ]}
             pValue={hegy?.p_seasonal}
             reject={hegy?.available ? !hegy?.seasonal_unit_root : undefined}
@@ -111,10 +120,10 @@ export default function VoletSaisonnalite({ sid, series, active, onActive, statu
 
           {/* ACF saisonnière */}
           <Card className="p-5 mt-4">
-            <span className="eyebrow">ACF aux retards saisonniers</span>
+            <span className="eyebrow">{t('seasonality.acfEyebrow')}</span>
             {data?.seasonal_acf?.slow_decay
-              ? <p className="text-[12px] text-muted mt-1">Autocorrélation encore forte aux retards saisonniers une fois la tendance retirée : indice d'une saisonnalité stochastique.</p>
-              : <p className="text-[12px] text-muted mt-1">Décroissance nette une fois la tendance retirée : compatible avec une saisonnalité déterministe.</p>}
+              ? <p className="text-[12px] text-muted mt-1">{t('seasonality.acfSlowDecay')}</p>
+              : <p className="text-[12px] text-muted mt-1">{t('seasonality.acfFastDecay')}</p>}
             <div className="mt-3"><SvgFrame svg={data?.svg} height={210} name="saisonnalite" onDims={setDims} aspect={0.4} /></div>
 
             {/* Le graphique montre la série telle quelle ; le diagnostic, lui,
@@ -122,10 +131,7 @@ export default function VoletSaisonnalite({ sid, series, active, onActive, statu
                 compare des barres hautes à un verdict qui les contredit. */}
             {asArray(data?.seasonal_acf?.values_detrended).length > 0 && (
               <p className="mt-3 pt-3 border-t border-border text-[12px] text-subtle leading-relaxed">
-                Le graphique porte sur la série telle qu'elle est. Le diagnostic, lui, se lit sur la
-                série une fois la tendance retirée, sans quoi la tendance gonflerait
-                l'autocorrélation à tous les retards, y compris saisonniers. Valeurs retenues pour le
-                diagnostic :{' '}
+                {t('seasonality.acfNote')}
                 {asArray(data.seasonal_acf.lags).map((l, i) => (
                   <span key={l} className="font-mono text-muted">
                     {i > 0 ? ', ' : ''}r({l}) = {Number(asArray(data.seasonal_acf.values_detrended)[i]).toFixed(2)}
@@ -138,7 +144,7 @@ export default function VoletSaisonnalite({ sid, series, active, onActive, statu
           {/* Désaccord explicite entre le test formel et la lecture graphique. */}
           {asText(data?.disagreement_fr) && (
             <div className="mt-4">
-              <Alert tone="warning" title="Les deux diagnostics ne concordent pas">
+              <Alert tone="warning" title={t('seasonality.disagreementTitle')}>
                 {asText(data.disagreement_fr)}
               </Alert>
             </div>
@@ -146,24 +152,24 @@ export default function VoletSaisonnalite({ sid, series, active, onActive, statu
 
           {/* Décision */}
           <Card className="p-5 mt-4">
-            <span className="eyebrow">Verdict proposé</span>
+            <span className="eyebrow">{t('seasonality.proposedEyebrow')}</span>
             <div className="mt-2 flex items-center gap-2">
               <Badge tone={proposed === 'stochastique' ? 'warning' : 'accent'}>
-                <Repeat size={11} strokeWidth={2} /> {proposed}
+                <Repeat size={11} strokeWidth={2} /> {natureLabel(proposed)}
               </Badge>
-              <span className="text-[12.5px] text-muted">confirmez ou changez :</span>
+              <span className="text-[12.5px] text-muted">{t('seasonality.confirmOrChange')}</span>
             </div>
             <div className="mt-3 flex flex-wrap items-center gap-2">
               <Button size="sm" variant={proposed === 'déterministe' ? 'primary' : 'secondary'}
                 icon={Check} loading={saving} onClick={() => confirm('déterministe')}>
-                Déterministe (indicatrices)
+                {t('seasonality.btnDeterministic')}
               </Button>
               <Button size="sm" variant={proposed === 'stochastique' ? 'primary' : 'secondary'}
                 icon={Check} loading={saving} onClick={() => confirm('stochastique')}>
-                Stochastique (différenciation)
+                {t('seasonality.btnStochastic')}
               </Button>
               {confirmed && (
-                <span className="ml-1 text-[13px] text-[var(--success)]">Retenu : {confirmed}.</span>
+                <span className="ml-1 text-[13px] text-[var(--success)]">{t('seasonality.kept', { nature: natureLabel(confirmed) })}</span>
               )}
             </div>
           </Card>

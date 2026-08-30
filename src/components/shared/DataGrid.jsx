@@ -16,6 +16,7 @@
    ========================================================================== */
 
 import { useMemo, useState } from 'react'
+import { useTranslation } from 'react-i18next'
 import {
   useReactTable,
   getCoreRowModel,
@@ -24,8 +25,10 @@ import {
 } from '@tanstack/react-table'
 import { ArrowUp, ArrowDown, ChevronsUpDown } from 'lucide-react'
 import { cn } from './ui.jsx'
+import i18n from '../../i18n/index.js'
 
-export default function DataGrid({ columns = [], rows = [], maxHeight = 360, dense = false, empty = 'Aucune donnée.' }) {
+export default function DataGrid({ columns = [], rows = [], maxHeight = 360, dense = false, empty }) {
+  const { t } = useTranslation('common')
   const [sorting, setSorting] = useState([])
 
   const colDefs = useMemo(
@@ -56,7 +59,7 @@ export default function DataGrid({ columns = [], rows = [], maxHeight = 360, den
   if (rows.length === 0) {
     return (
       <div className="rounded-token border border-dashed border-border bg-surface-2 py-8 text-center text-[13px] text-muted">
-        {empty}
+        {empty ?? t('table.noData')}
       </div>
     )
   }
@@ -132,7 +135,8 @@ export default function DataGrid({ columns = [], rows = [], maxHeight = 360, den
 function formatCell(value, type) {
   if (value === null || value === undefined || value === '') return <span className="text-subtle">—</span>
   if (type === 'numeric' && typeof value === 'number') {
-    return value.toLocaleString('fr-FR', { maximumFractionDigits: 4 })
+    const locale = i18n.language === 'en' ? 'en-US' : 'fr-FR'
+    return value.toLocaleString(locale, { maximumFractionDigits: 4 })
   }
   return String(value)
 }

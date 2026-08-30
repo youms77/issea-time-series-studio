@@ -28,6 +28,7 @@
    ========================================================================== */
 
 import { useCallback, useEffect, useState } from 'react'
+import { useTranslation, Trans } from 'react-i18next'
 import { Sparkles, MessageCircleQuestion, CornerDownLeft } from 'lucide-react'
 import { Button, Skeleton, Alert, Input } from './ui.jsx'
 import AiAnswer from './AiAnswer.jsx'
@@ -40,6 +41,7 @@ import { asArray } from '../econometrics/util.js'
 const FREE_ID = '__question_libre__'
 
 export default function AiQuestionsCard({ step = null }) {
+  const { t } = useTranslation('ai')
   const { sid } = useJourney()
 
   const [tab, setTab] = useState('ask') // ask | socratic
@@ -97,12 +99,12 @@ export default function AiQuestionsCard({ step = null }) {
         const r = await api.ai.answer({ sid, question_id: id })
         setAskResult(r)
       } catch (e) {
-        setAskError(e?.message || 'La réponse n’a pas pu être obtenue.')
+        setAskError(e?.message || t('card.freeAnswerError'))
       } finally {
         setAskLoading(false)
       }
     },
-    [sid],
+    [sid, t],
   )
 
   /* Question LIBRE. Elle partage volontairement l'emplacement de réponse avec la
@@ -122,12 +124,12 @@ export default function AiQuestionsCard({ step = null }) {
         const r = await api.ai.ask({ sid, question: q, step: step || undefined })
         setAskResult(r)
       } catch (e2) {
-        setAskError(e2?.message || 'La réponse n’a pas pu être obtenue.')
+        setAskError(e2?.message || t('card.freeAnswerError'))
       } finally {
         setAskLoading(false)
       }
     },
-    [sid, step, freeQ],
+    [sid, step, freeQ, t],
   )
 
   const generate = useCallback(async () => {
@@ -138,11 +140,11 @@ export default function AiQuestionsCard({ step = null }) {
       const r = await api.ai.socratic(sid, step)
       setSocratic(asArray(r?.questions))
     } catch (e) {
-      setSocError(e?.message || 'La génération a échoué.')
+      setSocError(e?.message || t('card.socraticError'))
     } finally {
       setSocLoading(false)
     }
-  }, [sid, step])
+  }, [sid, step, t])
 
   const llmOk = !!status?.available
   const hasBank = bank.length > 0
@@ -164,9 +166,9 @@ export default function AiQuestionsCard({ step = null }) {
             <Sparkles size={15} strokeWidth={1.9} />
           </span>
           <div className="min-w-0">
-            <h3 className="text-[14px] font-semibold text-fg">Assistant</h3>
+            <h3 className="text-[14px] font-semibold text-fg">{t('card.title')}</h3>
             <p className="text-[12px] text-muted">
-              {llmOk ? 'Facultatif · les résultats calculés font foi' : 'Facultatif · rédaction indisponible'}
+              {llmOk ? t('card.subtitleReady') : t('card.subtitleUnavailable')}
             </p>
           </div>
         </div>
@@ -174,20 +176,20 @@ export default function AiQuestionsCard({ step = null }) {
         {/* Deux fonctions symétriques : vous questionnez / on vous questionne */}
         <div className="flex items-center gap-1 rounded-token bg-surface p-0.5 shrink-0">
           {[
-            { id: 'ask', label: 'Poser une question' },
-            { id: 'socratic', label: 'Approfondir' },
-          ].map((t) => (
+            { id: 'ask', label: t('card.tabAsk') },
+            { id: 'socratic', label: t('card.tabSocratic') },
+          ].map((tabDef) => (
             <button
-              key={t.id}
-              onClick={() => setTab(t.id)}
+              key={tabDef.id}
+              onClick={() => setTab(tabDef.id)}
               className="text-[12px] px-2.5 py-1 rounded-[6px] transition-colors"
               style={
-                activeTab === t.id
+                activeTab === tabDef.id
                   ? { backgroundColor: 'var(--accent)', color: 'var(--accent-fg)' }
                   : { color: 'var(--fg-muted)' }
               }
             >
-              {t.label}
+              {tabDef.label}
             </button>
           ))}
         </div>
@@ -201,8 +203,7 @@ export default function AiQuestionsCard({ step = null }) {
             {hasBank && (
               <>
                 <p className="text-[13px] text-muted leading-relaxed">
-                  Ces questions portent sur <strong className="text-fg font-medium">votre</strong> analyse
-                  et citent vos propres valeurs.
+                  <Trans t={t} i18nKey="card.bankIntro" components={{ b: <strong className="text-fg font-medium" /> }} />
                 </p>
                 <div className="flex flex-wrap gap-2">
                   {bank.map((q) => (
@@ -230,7 +231,7 @@ export default function AiQuestionsCard({ step = null }) {
               style={hasBank ? { borderColor: 'var(--accent-weak-border)' } : undefined}
             >
               <label htmlFor="ai-free-question" className="block text-[13px] text-muted leading-relaxed mb-2">
-                {hasBank ? 'Ou posez la vôtre :' : 'Posez votre question sur cette analyse :'}
+                {hasBank ? t('card.freeLabelWithBank') : t('card.freeLabelNoBank')}
               </label>
               <div className="flex flex-wrap gap-2">
                 <Input
@@ -238,7 +239,7 @@ export default function AiQuestionsCard({ step = null }) {
                   className="flex-1 min-w-[16rem]"
                   value={freeQ}
                   onChange={(e) => setFreeQ(e.target.value)}
-                  placeholder="Pourquoi ma série est-elle TS alors que les autres sont DS ?"
+                  placeholder={t('card.freePlaceholder')}
                   maxLength={500}
                   disabled={askLoading || !llmOk}
                 />
@@ -249,14 +250,14 @@ export default function AiQuestionsCard({ step = null }) {
                   loading={askLoading && askId === FREE_ID}
                   disabled={askLoading || !llmOk || !freeQ.trim()}
                 >
-                  Demander
+                  {t('card.freeSubmit')}
                 </Button>
               </div>
               {!llmOk && (
                 <p className="mt-2 text-[12px] text-subtle leading-relaxed">
-                  {status?.reason_fr || "L'assistant n'est pas configuré sur ce serveur."}{' '}
-                  Une question libre a besoin du modèle pour être rédigée
-                  {hasBank ? ' ; les questions ci-dessus, non : elles reposent sur vos résultats et sur des fiches méthodologiques.' : '.'}
+                  {status?.reason_fr || t('card.notConfigured')}{' '}
+                  {t('card.freeNeedsModel')}
+                  {hasBank ? t('card.freeNeedsModelWithBank') : t('card.freeNeedsModelNoBank')}
                 </p>
               )}
             </form>
@@ -286,28 +287,24 @@ export default function AiQuestionsCard({ step = null }) {
                   ))}
                 </ul>
                 <p className="text-[11px] text-subtle pt-2 border-t" style={{ borderColor: 'var(--accent-weak-border)' }}>
-                  Généré automatiquement, à considérer avec esprit critique.
+                  {t('card.socraticGenerated')}
                 </p>
               </>
             ) : !llmOk ? (
               <div className="flex items-start gap-3">
                 <MessageCircleQuestion size={18} strokeWidth={1.8} className="text-subtle mt-0.5 shrink-0" />
                 <div>
-                  <p className="text-[13px] text-fg font-medium">Rédaction automatique indisponible</p>
+                  <p className="text-[13px] text-fg font-medium">{t('card.socraticUnavailableTitle')}</p>
                   <p className="text-[13px] text-muted leading-relaxed mt-0.5">
-                    {status?.reason_fr ||
-                      "L'assistant n'est pas configuré sur ce serveur."}{' '}
-                    Les questions pré-rédigées de l’onglet « Poser une question » restent utilisables :
-                    elles s’appuient sur vos résultats et sur des fiches méthodologiques, pas sur un
-                    modèle de langue. Seules la question libre et cet onglet-ci en dépendent.
+                    {status?.reason_fr || t('card.notConfigured')}{' '}
+                    {t('card.socraticUnavailableBody', { tab: t('card.tabAsk') })}
                   </p>
                 </div>
               </div>
             ) : (
               <>
                 <p className="text-[13px] text-muted leading-relaxed">
-                  Générez des questions qui font réfléchir aux constats de cette étape, avant de
-                  passer à la suite.
+                  {t('card.socraticIntro')}
                 </p>
                 {socError && <Alert tone="danger">{socError}</Alert>}
                 <Button
@@ -318,7 +315,7 @@ export default function AiQuestionsCard({ step = null }) {
                   disabled={!step}
                   onClick={generate}
                 >
-                  Générer les questions
+                  {t('card.socraticGenerate')}
                 </Button>
               </>
             )}

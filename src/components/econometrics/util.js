@@ -12,9 +12,16 @@
 // pour ne pas casser les nombreux imports existants.
 export { asArray, hasItems } from '../../lib/normalize.js'
 
+// I18N : ce fichier n'est pas un composant, il ne peut donc pas appeler le hook
+// `useTranslation`. On importe l'instance i18next directement et on résout à
+// CHAQUE appel — même patron que journey.js et verdicts.js. Un objet de libellés
+// figé au chargement du module resterait dans la langue du premier rendu.
+import i18n from '../../i18n/index.js'
+
 export function fmtNum(x, d = 4) {
   if (x == null || typeof x !== 'number' || !isFinite(x)) return '—'
-  return x.toLocaleString('fr-FR', { maximumFractionDigits: d })
+  const locale = i18n.language === 'en' ? 'en-US' : 'fr-FR'
+  return x.toLocaleString(locale, { maximumFractionDigits: d })
 }
 
 export function fmtP(p) {
@@ -23,12 +30,26 @@ export function fmtP(p) {
   return p.toFixed(3)
 }
 
-/* Badge de statut d'hypothèses (satisfaites / réserves / violées). */
+/* Badge de statut d'hypothèses (satisfaites / réserves / violées).
+   Ces chaînes sont des ENUMS du backend : jamais traduites, seul leur libellé
+   affiché change de langue (voir hypothesisStatusLabel). */
 export function statusTone(status) {
   if (status === 'satisfaites') return 'success'
   if (status === 'violées') return 'danger'
   if (status === 'réserves') return 'warning'
   return 'neutral'
+}
+
+const STATUS_KEYS = {
+  satisfaites: 'hypotheses.statusSatisfied',
+  'violées': 'hypotheses.statusViolated',
+  'réserves': 'hypotheses.statusReservations',
+}
+
+/** Libellé affiché du statut GLOBAL d'hypothèses. */
+export function hypothesisStatusLabel(status) {
+  const k = STATUS_KEYS[status]
+  return k ? i18n.t(`econometrics:${k}`) : status
 }
 
 /* Badge d'une hypothèse PRISE UNE À UNE (ok / à confirmer / réserve / violée /
@@ -43,9 +64,29 @@ export function hypothesisTone(status) {
   return 'neutral'
 }
 
-export const HYPOTHESIS_LABELS = {
-  autocorrelation: 'Autocorrélation',
-  normalite: 'Normalité',
-  homoscedasticite: 'Homoscédasticité',
-  stabilite: 'Stabilité',
+const SINGLE_STATUS_KEYS = {
+  ok: 'hypotheses.singleOk',
+  'violée': 'hypotheses.singleViolated',
+  'réserve': 'hypotheses.singleReservation',
+  'à confirmer': 'hypotheses.singleToConfirm',
+  'non testée': 'hypotheses.singleNotTested',
+}
+
+/** Libellé affiché du statut d'UNE hypothèse. */
+export function hypothesisStatusOneLabel(status) {
+  const k = SINGLE_STATUS_KEYS[status]
+  return k ? i18n.t(`econometrics:${k}`) : status
+}
+
+const HYPOTHESIS_KEYS = {
+  autocorrelation: 'hypotheses.autocorrelation',
+  normalite: 'hypotheses.normality',
+  homoscedasticite: 'hypotheses.homoscedasticity',
+  stabilite: 'hypotheses.stability',
+}
+
+/** Libellé affiché d'une hypothèse, résolu à chaque appel (jamais figé). */
+export function hypothesisLabel(id) {
+  const k = HYPOTHESIS_KEYS[id]
+  return k ? i18n.t(`econometrics:${k}`) : id
 }

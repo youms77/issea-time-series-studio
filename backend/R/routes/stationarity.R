@@ -74,9 +74,9 @@ function(req, res) {
     form_fr <- tf$candidates[[idx]]$form_fr
     ctx_set(sid, c("stationarity", s, "trend_form"),
             list(degree = cd, form_fr = form_fr,
-                 source = if (cd == tf$recommended_degree) "recommandé" else "choix utilisateur"))
+                 source = if (cd == tf$recommended_degree) tr_("stat_r_source_recommended") else tr_("stat_r_source_user")))
     ctx_log_decision(sid, "stationarity",
-      sprintf("Forme de tendance (série « %s ») : %s (degré %d).", sp_label(sp, s), form_fr, cd))
+      tr_("stat_r_log_trend", sp_label(sp, s), form_fr, cd))
     confirmed <- list(degree = cd, form_fr = form_fr)
   }
 
@@ -85,7 +85,7 @@ function(req, res) {
     recommended_fr = tf$recommended_fr,
     extra_forms_available = tf$extra_forms_available,
     svg = svg, width = w, height = h,
-    verdict_fr = sprintf("Meilleur AIC : forme %s.", tolower(tf$recommended_fr)))
+    verdict_fr = tr_("stat_r_best_aic", tolower(tf$recommended_fr)))
   # Clés OMISES quand vides : un NULL R devient `{}` côté JSON, qui est truthy
   # et casse le rendu React (leçon P3, revue de finition).
   if (!is.null(confirmed)) out$confirmed <- confirmed
@@ -120,18 +120,12 @@ function(req, res) {
   if (sp$period < 2L) {
     return(clean_for_json(list(available = TRUE, skip = TRUE, reason = "frequency",
       series = s, label = sp_label(sp, s),
-      message_fr = paste0(
-        "Fréquence annuelle : une seule observation par an, donc aucun cycle ",
-        "intra-annuel. Il n'y a pas de racine unitaire saisonnière à tester ",
-        "(le test HEGY suppose une fréquence infra-annuelle). Ce volet est sans ",
-        "objet par construction, et non faute de résultat."))))
+      message_fr = tr_("stat_r_skip_annual"))))
   }
   if (!exists_seas) {
     return(clean_for_json(list(available = TRUE, skip = TRUE, reason = "no_seasonality",
       series = s, label = sp_label(sp, s),
-      message_fr = paste0(
-        "Aucune saisonnalité détectée à l'exploration : ce volet est sans objet ",
-        "pour cette série."))))
+      message_fr = tr_("stat_r_skip_no_seasonality"))))
   }
 
   # Rappel exploration (aucun recalcul).
@@ -155,10 +149,11 @@ function(req, res) {
                 else (isTRUE(hegy$seasonal_unit_root) || (is.finite(D_suggest) && D_suggest >= 1))
   nature_temporal <- if (stochastic) "stochastique" else "déterministe"
   hegy_clause <- if (isTRUE(hegy$available))
-    sprintf("le test HEGY %s la racine unitaire saisonnière (p = %s)",
-            if (stochastic) "ne rejette pas" else "rejette", fmt_p_fr(hegy$p_seasonal))
-  else sprintf("le test OCSB (repli, HEGY indisponible) %s une différenciation saisonnière",
-               if (stochastic) "suggère" else "ne suggère pas")
+    tr_("stat_r_hegy_clause",
+        if (stochastic) tr_("stat_r_hegy_not_reject") else tr_("stat_r_hegy_reject"),
+        fmt_p_fr(hegy$p_seasonal))
+  else tr_("stat_r_ocsb_clause",
+           if (stochastic) tr_("stat_r_ocsb_suggests") else tr_("stat_r_ocsb_not_suggests"))
   # CE QUE L'ACF SAISONNIÈRE DIT, ET CE QU'ELLE NE DIT PAS.
   # Mesuré sur 60 séries simulées de 180 points, ACF prise après différenciation :
   #     saison déterministe pure     r(12) = 0,65   r(24) = 0,61
@@ -171,16 +166,14 @@ function(req, res) {
   # HEGY (« … et l'ACF reste forte ») laissait croire à deux preuves là où il n'y
   # en a qu'une. Elle est donc rapportée pour ce qu'elle est : la confirmation que
   # le motif saisonnier existe bel et bien.
-  acf_clause <- if (isTRUE(sac$slow_decay))
-    "l'autocorrélation confirme par ailleurs qu'un motif saisonnier subsiste après retrait de la tendance (sans pouvoir, elle, en dire la nature)"
-  else "l'autocorrélation saisonnière décroît nettement une fois la tendance retirée"
+  acf_clause <- if (isTRUE(sac$slow_decay)) tr_("stat_r_acf_persists")
+  else tr_("stat_r_acf_decays")
 
   justification_fr <- if (stochastic)
-    sprintf("Saisonnalité STOCHASTIQUE : %s ; %s. On la traitera par différenciation saisonnière (D = %s).",
-            hegy_clause, acf_clause, if (is.finite(D_suggest)) D_suggest else 1L)
+    tr_("stat_r_justif_stochastic", hegy_clause, acf_clause,
+        if (is.finite(D_suggest)) D_suggest else 1L)
   else
-    sprintf("Saisonnalité DÉTERMINISTE : %s ; %s. On la traitera par indicatrices de période, sans différenciation saisonnière (D = 0).",
-            hegy_clause, acf_clause)
+    tr_("stat_r_justif_deterministic", hegy_clause, acf_clause)
 
   # DÉSACCORD ENTRE DIAGNOSTICS : il est dit, pas masqué.
   # Le test formel garde le dernier mot (c'est lui qui est construit pour cette
@@ -202,12 +195,7 @@ function(req, res) {
   # manque de puissance sur échantillon court, et mérite d'être dit.
   disagreement_fr <- NULL
   if (isTRUE(hegy$available) && !isTRUE(sac$slow_decay) && stochastic) {
-    disagreement_fr <- paste0(
-      "Les deux lectures divergent. Le test HEGY ne rejette pas la racine unitaire ",
-      "saisonnière, alors que l'autocorrélation saisonnière décroît nettement. Le test ",
-      "manque parfois de puissance sur les séries courtes. Une différenciation saisonnière ",
-      "reste le choix prudent, mais surveillez qu'elle ne sur-différencie pas la série ",
-      "(autocorrélation d'ordre 1 fortement négative après traitement).")
+    disagreement_fr <- tr_("stat_r_disagreement")
   }
 
   # ACF saisonnière (graphique).
@@ -222,7 +210,7 @@ function(req, res) {
     ctx_set(sid, c("stationarity", s, "seasonality_nature_temporal"),
             list(value = cn, D_suggest = if (is.finite(D_suggest)) D_suggest else NA_integer_))
     ctx_log_decision(sid, "stationarity",
-      sprintf("Nature de la saisonnalité (série « %s ») : %s.", sp_label(sp, s), cn))
+      tr_("stat_r_log_seasonality", sp_label(sp, s), stat_nature_fr(cn)))
     confirmed <- list(value = cn)
   }
 
@@ -234,8 +222,8 @@ function(req, res) {
     nsdiffs_D = if (is.finite(D_suggest)) D_suggest else NA_integer_,
     proposed_nature = nature_temporal, justification_fr = justification_fr,
     svg = svg, width = w, height = h,
-    h0_fr = "Racine unitaire à la fréquence saisonnière (saisonnalité stochastique).",
-    h1_fr = "Saisonnalité stable (déterministe).")
+    h0_fr = tr_("stat_r_hegy_h0"),
+    h1_fr = tr_("stat_r_hegy_h1"))
   # Clés omises si vides (un NULL R devient `{}` en JSON, qui est truthy).
   if (!is.null(confirmed)) out$confirmed <- confirmed
   if (!is.null(disagreement_fr)) out$disagreement_fr <- disagreement_fr
@@ -263,7 +251,7 @@ function(req, res) {
           list(conclusion = r$conclusion, method_fr = r$method_fr,
                lags = r$lags, criterion = r$criterion, adf_rejects = r$adf_rejects))
   ctx_log_decision(sid, "stationarity",
-    sprintf("Racine unitaire, série « %s » : %s (retards choisis par %s). %s",
+    tr_("stat_r_log_unitroot",
             sp_label(sp, s), r$conclusion, r$criterion, r$note_fr))
 
   clean_for_json(list(available = TRUE, series = s, label = sp_label(sp, s),
@@ -288,7 +276,7 @@ function(req, res) {
 
   if (length(idx_pending) == 0) {
     return(clean_for_json(list(available = TRUE, skip = TRUE, series = s, label = sp_label(sp, s),
-      message_fr = "Aucune rupture candidate à trancher pour cette série.")))
+      message_fr = tr_("stat_r_no_break_to_settle"))))
   }
 
   # Conclusion de l'ADF standard (volet ③) : a-t-il rejeté la racine unitaire ?
@@ -322,17 +310,17 @@ function(req, res) {
       b <- brk[[i]]; pb <- pv_by_date[[b$date %||% ""]]
       if (is.null(pb)) {
         verdict <- "écartée"
-        jf <- "Rupture non exploitable par le test à ruptures multiples (trop proche d'un bord ou colinéaire avec une autre) : écartée par prudence."
+        jf <- tr_("stat_r_break_unusable")
       } else if (isTRUE(pb$confirmed)) {
         verdict <- "confirmée"
-        jf <- sprintf("Test de racine unitaire à %d ruptures fixées : l'indicatrice de cette rupture est significative (t = %.2f, p = %.3f contre la loi nulle I(1)-sans-rupture, %d tirages Monte-Carlo)%s. Rupture réelle, intégrée au détrendage.",
+        jf <- tr_("stat_r_break_multi_confirmed",
                       multi$n_breaks, pb$t_stat, pb$p_value, multi$mc_reps,
                       if (isTRUE(multi$reject_unit_root))
-                        sprintf(" ; le test rejette par ailleurs la racine unitaire (t_α = %.2f < seuil 5%% = %.2f) : série TS à ruptures", multi$t_alpha, multi$cv5)
+                        tr_("stat_r_break_multi_rejects_ur", multi$t_alpha, multi$cv5)
                       else "")
       } else {
         verdict <- "écartée"
-        jf <- sprintf("Test de racine unitaire à %d ruptures fixées : l'indicatrice de cette rupture n'est pas significative (t = %.2f, p = %.3f). Elle ne « charge » pas plus qu'une trajectoire intégrée sans rupture ne le ferait à cette date (Nunes-Kuan-Newbold, 1995). Écartée.",
+        jf <- tr_("stat_r_break_multi_discarded",
                       multi$n_breaks, pb$t_stat %||% NA_real_, pb$p_value %||% NA_real_)
       }
       brk[[i]]$verdict <- verdict; brk[[i]]$justification_fr <- jf
@@ -340,7 +328,7 @@ function(req, res) {
       results[[length(results) + 1L]] <- list(date = b$date, kind = b$kind %||% "level",
         verdict = verdict, justification_fr = jf)
       ctx_log_decision(sid, "stationarity",
-        sprintf("Verdict de rupture multiple (série « %s », %s) : %s.", sp_label(sp, s), b$date %||% "?", verdict))
+        tr_("stat_r_log_break_multi", sp_label(sp, s), b$date %||% "?", stat_break_verdict_fr(verdict)))
     }
   } else {
     # === Cas 1 rupture (ou repli si le test multi n'aboutit pas) : Zivot-Andrews ===
@@ -354,21 +342,21 @@ function(req, res) {
       is_za_break <- !is.null(za) && is.finite(za_k) && is.finite(bk) && abs(bk - za_k) <= tol
       if (is.null(za)) {
         verdict <- "écartée"
-        jf <- "Le test de Zivot-Andrews n'a pas pu être estimé ; la rupture est écartée par prudence (aucune preuve qu'elle change la conclusion)."
+        jf <- tr_("stat_r_za_failed")
       } else if (isTRUE(za$reject) && !adf_rejects && is_za_break) {
         verdict <- "confirmée"
-        jf <- sprintf("Zivot-Andrews rejette la racine unitaire (stat = %.3f < seuil 5%% = %.3f) en datant LA rupture décisive au %s, qui coïncide avec cette candidate. Rupture réelle : série TS à rupture, non DS.",
+        jf <- tr_("stat_r_za_confirmed",
                       za$stat, za$cv5, za$break_date %||% "n.d.")
       } else if (isTRUE(za$reject) && !adf_rejects && !is_za_break) {
         verdict <- "écartée"
-        jf <- sprintf("Zivot-Andrews localise LA rupture décisive au %s, à l'écart de cette candidate : ce n'est pas elle qui expliquait l'apparente non-stationnarité. Écartée.",
+        jf <- tr_("stat_r_za_elsewhere",
                       za$break_date %||% "n.d.")
       } else if (adf_rejects) {
         verdict <- "écartée"
-        jf <- sprintf("L'ADF standard rejetait déjà la racine unitaire : la rupture n'était pas nécessaire pour conclure à la stationnarité. Écartée (Zivot-Andrews stat = %.3f).", za$stat %||% NA_real_)
+        jf <- tr_("stat_r_za_adf_already", za$stat %||% NA_real_)
       } else {
         verdict <- "écartée"
-        jf <- sprintf("Zivot-Andrews ne rejette pas non plus la racine unitaire (stat = %.3f ≥ seuil 5%% = %.3f) : la rupture n'apporte rien. Écartée : une série intégrée peut, par sa seule trajectoire, simuler des ruptures inexistantes (Nunes-Kuan-Newbold, 1995).",
+        jf <- tr_("stat_r_za_not_reject",
                       za$stat, za$cv5)
       }
       brk[[i]]$verdict <- verdict; brk[[i]]$justification_fr <- jf
@@ -376,7 +364,7 @@ function(req, res) {
       results[[length(results) + 1L]] <- list(date = b$date, kind = b$kind %||% "level",
         verdict = verdict, justification_fr = jf)
       ctx_log_decision(sid, "stationarity",
-        sprintf("Verdict de rupture (série « %s », %s) : %s.", sp_label(sp, s), b$date %||% "?", verdict))
+        tr_("stat_r_log_break", sp_label(sp, s), b$date %||% "?", stat_break_verdict_fr(verdict)))
     }
   }
 
@@ -392,7 +380,7 @@ function(req, res) {
       reject_unit_root = multi$reject_unit_root, n_breaks = multi$n_breaks,
       lags = multi$lags, mc_reps = multi$mc_reps, per_break = multi$per_break),
     results = results,
-    verdict_fr = sprintf("%d rupture(s) tranchée(s) : %d confirmée(s), %d écartée(s).",
+    verdict_fr = tr_("stat_r_breaks_settled",
       length(results), sum(vapply(results, function(x) x$verdict == "confirmée", logical(1))),
       sum(vapply(results, function(x) x$verdict == "écartée", logical(1))))))
 }
@@ -421,7 +409,7 @@ function(req, res) {
   if (isTRUE(body$replot)) {
     df <- stationarize_plot_df(sp, sid, s)
     if (is.null(df)) return(clean_for_json(list(ok = FALSE, replot = TRUE,
-      message_fr = "Rien à redessiner : la mise en stationnarité n'a pas encore été appliquée.")))
+      message_fr = tr_("stat_r_nothing_to_replot"))))
     return(clean_for_json(list(available = TRUE, ok = TRUE, replot = TRUE, series = s,
       svg = gg_render(plot_stationarize_before_after(df, mode), w, h, mode = mode),
       width = w, height = h)))
@@ -455,21 +443,21 @@ function(req, res) {
     plan <- list(method = "difference", d = d, D = D, degree = NA_integer_,
                  seasonal_dummies = FALSE,
                  included_breaks = list(), excluded_breaks = list())
-    desc_fr <- sprintf("Différenciation : D = %d (saisonnière) puis d = %d (ordinaire).", D, d)
+    desc_fr <- tr_("stat_r_desc_difference", D, d)
   } else if (method == "detrend") {
     det <- detrend_series(sp, s, degree, breaks = breaks, seasonal_dummies = use_dummies)
     after <- det$values; after_dates <- det$dates
     plan <- list(method = "detrend", d = 0L, D = 0L, degree = det$degree,
                  seasonal_dummies = det$seasonal_dummies,
                  included_breaks = det$included_breaks)
-    desc_fr <- sprintf("Détrendage MCO (forme de degré %d)%s%s.", det$degree,
-                       if (length(det$included_breaks) > 0) sprintf(", %d indicatrice(s) de rupture confirmée(s)", length(det$included_breaks)) else "",
-                       if (det$seasonal_dummies) ", dummies saisonniers (saisonnalité déterministe)" else "")
+    desc_fr <- tr_("stat_r_desc_detrend", det$degree,
+                   if (length(det$included_breaks) > 0) tr_("stat_r_desc_break_dummies", length(det$included_breaks)) else "",
+                   if (det$seasonal_dummies) tr_("stat_r_desc_seasonal_dummies") else "")
   } else {
     after <- before - mean(before[is.finite(before)]); after_dates <- sp$dates
     plan <- list(method = "none", d = 0L, D = 0L, degree = NA_integer_,
                  seasonal_dummies = FALSE, included_breaks = list())
-    desc_fr <- "Série déjà stationnaire : simple centrage (aucune différenciation ni détrendage)."
+    desc_fr <- tr_("stat_r_desc_none")
   }
 
   stationary_set(sid, s, list(values = after, dates = after_dates,
@@ -480,7 +468,7 @@ function(req, res) {
     method = plan$method, d = plan$d, D = plan$D, degree = plan$degree,
     at = format(Sys.time(), "%Y-%m-%dT%H:%M:%S")))
   ctx_log_decision(sid, "stationarity",
-    sprintf("Mise en stationnarité (série « %s ») : %s", sp_label(sp, s), desc_fr))
+    tr_("stat_r_log_transform", sp_label(sp, s), desc_fr))
 
   # Même constructeur que le redessin : le cache vient d'être écrit ci-dessus.
   svg <- gg_render(plot_stationarize_before_after(stationarize_plot_df(sp, sid, s), mode),
@@ -514,7 +502,7 @@ function(req, res) {
   stat <- stationary_get(sid, s)
   if (is.null(stat)) {
     res$status <- 400
-    return(list(error = TRUE, message_fr = "Appliquez d'abord la mise en stationnarité (volet ④) avant de valider."))
+    return(list(error = TRUE, message_fr = tr_("stat_r_apply_first")))
   }
 
   # Même critère de retards qu'au volet ③ : valider dans d'autres conditions que
@@ -529,18 +517,13 @@ function(req, res) {
           list(d = plan$d %||% 0L, D = plan$D %||% 0L))
 
   verdict_fr <- switch(ft$verdict,
-    stationnaire = "Les trois tests convergent : ADF et Phillips-Perron rejettent la racine unitaire, le KPSS de niveau ne rejette pas la stationnarité. La série est stationnaire de niveau, conclusion solide.",
+    stationnaire = tr_("stat_r_verdict_stationnaire"),
     stationnaire_tendance = paste(
-      "Les trois tests convergent, mais vers une stationnarité AUTOUR D'UNE TENDANCE :",
-      "ADF et Phillips-Perron rejettent la racine unitaire, le KPSS de niveau rejette la",
-      "stationnarité de niveau (il subsiste une tendance), et le KPSS de tendance ne la",
-      "rejette pas. Il ne reste donc aucune racine unitaire, mais une tendance déterministe",
-      "que la modélisation devra porter explicitement (terme de tendance), ou que le volet ④",
-      "peut retirer par détrendage si vous préférez travailler sur une série centrée."),
-    non_stationnaire = "Les tests indiquent une série encore non stationnaire : revenez au volet ③ (racine unitaire) pour ajuster le traitement.",
-    "Verdicts partiellement contradictoires : prudence. Causes possibles : rupture résiduelle non traitée, choix des retards, ou échantillon trop court.")
+      tr_("stat_r_verdict_tendance")),
+    non_stationnaire = tr_("stat_r_verdict_non_stationnaire"),
+    tr_("stat_r_verdict_default"))
   ctx_log_decision(sid, "stationarity",
-    sprintf("Validation (série « %s ») : %s (d=%s, D=%s).", sp_label(sp, s), ft$verdict,
+    tr_("stat_r_log_validation", sp_label(sp, s), stat_verdict_fr(ft$verdict),
             plan$d %||% 0L, plan$D %||% 0L))
 
   clean_for_json(list(available = TRUE, series = s, label = sp_label(sp, s),
@@ -578,22 +561,15 @@ function(req, res) {
     return(clean_for_json(list(error = TRUE, refused = TRUE,
       series = s, label = lbl, verdict = verdict,
       message_fr = if (is.null(row$verdict))
-        sprintf(paste0("La validation croisée n'a pas encore été lancée pour « %s » : ",
-                       "revenez au volet ⑤ et lancez-la. Sur une série dont la stationnarité ",
-                       "n'est pas établie, moyenne et variance dépendent du temps et n'estiment ",
-                       "aucun paramètre stable."), lbl)
+        tr_("stat_r_moments_no_validation", lbl)
       else
-        sprintf(paste0("Le verdict de « %s » est « %s » : la stationnarité n'est pas établie, ",
-                       "les moments restent donc sans objet (sur une telle série, moyenne et ",
-                       "variance dépendent du temps). Deux issues au volet ⑤ : ajuster la mise ",
-                       "en stationnarité puis revalider, ou déclarer explicitement la série ",
-                       "« assumée stationnaire »."), lbl, stat_verdict_fr(verdict)))))
+        tr_("stat_r_moments_bad_verdict", lbl, stat_verdict_fr(verdict)))))
   }
 
   stat <- stationary_get(sid, s)
   if (is.null(stat)) {
     res$status <- 400
-    return(list(error = TRUE, message_fr = "Série stationnarisée introuvable : réappliquez le volet ④."))
+    return(list(error = TRUE, message_fr = tr_("stat_r_series_missing_reapply")))
   }
   m <- series_moments(stat$values)
   clean_for_json(list(available = TRUE, series = s, label = sp_label(sp, s), moments = m))
@@ -612,7 +588,7 @@ function(req, res) {
   stat <- stationary_get(sid, s)
   if (is.null(stat)) {
     res$status <- 400
-    return(list(error = TRUE, message_fr = "Série stationnarisée introuvable : appliquez d'abord le volet ④."))
+    return(list(error = TRUE, message_fr = tr_("stat_r_series_missing_apply")))
   }
 
   idf <- acf_pacf_identification(stat$values, period = sp$period)
@@ -655,10 +631,10 @@ function(req, res) {
   if (nzchar(motif)) ctx_set(sid, c("stationarity", s, "assumed_motif_fr"), motif)
   ctx_log_decision(sid, "stationarity",
     if (nzchar(motif))
-      sprintf("Série « %s » déclarée ASSUMÉE stationnaire (décision explicite de l'utilisateur) : %s",
+      tr_("stat_r_log_assumed_with",
               sp_label(sp, s), motif)
     else
-      sprintf("Série « %s » déclarée ASSUMÉE stationnaire (décision explicite de l'utilisateur).",
+      tr_("stat_r_log_assumed",
               sp_label(sp, s)))
   clean_for_json(list(ok = TRUE, series = s, label = sp_label(sp, s), assumed = TRUE,
                       motif_fr = if (nzchar(motif)) motif else NULL))
@@ -683,7 +659,7 @@ function(req, res) {
     res$status <- 400
     return(clean_for_json(list(error = TRUE, all_resolved = FALSE,
       unresolved = as.list(labels),
-      message_fr = sprintf("Certaines séries n'ont pas de verdict de stationnarité (valider le volet ⑤, ou cocher « assumé stationnaire ») : %s.",
+      message_fr = tr_("stat_r_finish_missing_verdicts",
                            paste(labels, collapse = ", ")))))
   }
 
@@ -704,11 +680,11 @@ function(req, res) {
   ctx_set(sid, c("stationarity", "summary"), summ)
   ctx_mark_visited(sid, "stationarity")
   ctx_log_decision(sid, "stationarity",
-    sprintf("Stationnarisation terminée : %d série(s), %d rupture(s) confirmée(s). Modélisation déverrouillée.",
+    tr_("stat_r_log_finish",
             length(series), n_conf))
 
   clean_for_json(list(ok = TRUE, all_resolved = TRUE, summary = summ,
-    verdict_fr = "Stationnarisation posée. Les ordres d'intégration et les ruptures confirmées pré-rempliront la Modélisation, désormais déverrouillée.",
+    verdict_fr = tr_("stat_r_finish_verdict"),
     journey = journey_states(sid)))
 }
 
@@ -719,10 +695,8 @@ function(req, res) {
   body <- tryCatch(jsonlite::fromJSON(req$postBody), error = function(e) NULL)
   g <- .stat_guard(body, res, need_series = FALSE); if (!is.null(g$err)) return(g$err)
   if (length(names(g$sp$values)) < 2L) {
-    return(clean_for_json(list(available = FALSE, message_fr = paste0(
-      "Une seule série retenue : il n'y a pas de système à décrire. Cette carte ",
-      "compare les ordres d'intégration de plusieurs séries pour dire quel modèle ",
-      "multivarié elles autorisent."))))
+    return(clean_for_json(list(available = FALSE,
+                               message_fr = tr_("stat_r_single_series"))))
   }
   clean_for_json(mv_system_decision(g$sid, g$sp))
 }

@@ -1,0 +1,50 @@
+# Tout ce qui n'a rien à faire dans le contexte de construction : ce qui est
+# reconstruit dans l'image, ce qui est secret, et ce qui n'est pas publié.
+
+.git
+.gitignore
+.gitattributes
+node_modules
+dist
+.vite
+
+# Bibliothèque R du poste de travail : compilée pour Windows, inutilisable
+# sous Linux, et volumineuse.
+.Rlib
+.Rhistory
+.RData
+Rplots.pdf
+
+# Secrets. Redondant avec .gitignore, volontairement : le contexte Docker se
+# construit depuis le DISQUE, pas depuis git, donc un fichier non versionné
+# mais présent en local entrerait sans cette liste.
+.env
+.env.local
+.env.*.local
+backend/.env
+backend/.Rhistory
+Key API.txt
+*.key
+*.pem
+
+# Base locale. Elle contient les comptes créés sur le poste de travail et les
+# empreintes de leurs mots de passe : elle n'a rien à faire dans une image
+# publique. Le conteneur crée la sienne, vide, au démarrage.
+backend/data/*.db
+
+# Documents de travail non publiés
+Prompts/
+Skills/
+To_delete/
+*.docx
+docs/
+scripts/
+CLAUDE.md
+
+# Divers
+*.log
+.DS_Store
+.claude/
+markmap.html
+README.md
+LICENSE

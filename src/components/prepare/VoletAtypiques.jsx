@@ -7,6 +7,7 @@
    ========================================================================== */
 
 import { useEffect, useState } from 'react'
+import { useTranslation } from 'react-i18next'
 import { ScanSearch, AlertTriangle, Check, Scissors, Ban } from 'lucide-react'
 import { useTheme } from '../../context/ThemeContext.jsx'
 import { Section, Card, Button, Alert, Badge, Select, Label, cn } from '../shared/ui.jsx'
@@ -18,19 +19,16 @@ import { prepareInfo } from '../../content/prepareInfo.js'
 import { asText } from '../../lib/normalize.js'
 import { api } from '../../lib/api.js'
 
-const TREATMENTS = [
-  { value: 'replace_adjusted', label: 'Remplacer par la valeur ajustée du modèle (recommandé)' },
-  { value: 'replace_interpolated', label: 'Remplacer par interpolation linéaire' },
-  { value: 'winsorize', label: 'Winsoriser (ramener aux 5e/95e centiles)' },
-  { value: 'keep_indicator', label: 'Conserver, avec une indicatrice pour les modèles' },
-]
+// Codes de traitement figés (ils partent au backend) ; seul le libellé est traduit.
+const TREATMENT_VALUES = ['replace_adjusted', 'replace_interpolated', 'winsorize', 'keep_indicator']
 
-function fmtP(t) {
-  if (t == null || !isFinite(t)) return '—'
-  return Number(t).toFixed(2)
+function fmtP(x) {
+  if (x == null || !isFinite(x)) return '—'
+  return Number(x).toFixed(2)
 }
 
 export default function VoletAtypiques({ sid, series, active, onActive, statusByName, onChanged }) {
+  const { t } = useTranslation('prepare')
   const { theme } = useTheme()
   const [detecting, setDetecting] = useState(false)
   const [detect, setDetect] = useState(null)
@@ -90,7 +88,7 @@ export default function VoletAtypiques({ sid, series, active, onActive, statusBy
       setSelected(Object.fromEntries((r.outliers || []).map((o) => [o.ind, true])))
       onChanged?.() // statut 'clean' si aucun atypique
     } catch (e) {
-      setError(e?.message || 'La détection a échoué.')
+      setError(e?.message || t('outliers.detectError'))
     } finally {
       setDetecting(false)
     }
@@ -105,7 +103,7 @@ export default function VoletAtypiques({ sid, series, active, onActive, statusBy
       setTreated(r)
       onChanged?.()
     } catch (e) {
-      setError(e?.message || 'Le traitement a échoué.')
+      setError(e?.message || t('outliers.treatError'))
     } finally {
       setTreating(false)
     }
@@ -121,7 +119,7 @@ export default function VoletAtypiques({ sid, series, active, onActive, statusBy
       setTreated(r)
       onChanged?.()
     } catch (e) {
-      setError(e?.message || "La décision n'a pas pu être enregistrée.")
+      setError(e?.message || t('outliers.decisionError'))
     } finally {
       setTreating(false)
     }
@@ -131,31 +129,31 @@ export default function VoletAtypiques({ sid, series, active, onActive, statusBy
 
   return (
     <Section
-      eyebrow="Volet" title="Points atypiques"
-      subtitle="La méthode de Chen & Liu estime en même temps un modèle ARIMA et les effets atypiques : un point est jugé anormal par rapport à ce que la dynamique de la série laissait prévoir, et classé par type."
+      eyebrow={t('outliers.eyebrow')} title={t('outliers.title')}
+      subtitle={t('outliers.subtitle')}
     >
       <PrepareSeriesChips series={series} active={active} onChange={onActive} statusByName={statusByName} />
 
-      {error && <div className="mb-4"><Alert tone="danger" title="Détection / traitement">{error}</Alert></div>}
+      {error && <div className="mb-4"><Alert tone="danger" title={t('outliers.errorTitle')}>{error}</Alert></div>}
 
       <div className="flex items-center gap-2 mb-4">
         <Button icon={ScanSearch} loading={detecting} onClick={runDetect}>
-          Détecter les atypiques (méthode Chen-Liu)
+          {t('outliers.detectButton')}
         </Button>
         <InfoPopover entry={prepareInfo.outliers_chenliu} />
-        {detecting && <span className="text-[12px] text-subtle">estimation ARIMA en cours, quelques secondes…</span>}
+        {detecting && <span className="text-[12px] text-subtle">{t('outliers.detecting')}</span>}
       </div>
 
       {/* La détection n'a pas abouti : on dit pourquoi, et on offre la seule
           issue honnête plutôt que de bloquer l'étape indéfiniment. */}
       {failure && !treated && (
         <div className="mb-4">
-          <Alert tone="warning" title="La détection n'a pas abouti sur cette série">
+          <Alert tone="warning" title={t('outliers.failureTitle')}>
             <p className="leading-relaxed">{asText(failure.message_fr)}</p>
             <p className="mt-2 leading-relaxed">{asText(failure.recovery_fr)}</p>
             <div className="mt-3">
               <Button size="sm" variant="secondary" icon={Ban} loading={treating} onClick={decideNone}>
-                Poursuivre sans traiter d'atypique
+                {t('outliers.continueWithout')}
               </Button>
             </div>
           </Alert>
@@ -163,7 +161,7 @@ export default function VoletAtypiques({ sid, series, active, onActive, statusBy
       )}
       {failure && treated && (
         <div className="mb-4">
-          <Alert tone="info" title="Décision enregistrée">{asText(treated.verdict_fr)}</Alert>
+          <Alert tone="info" title={t('outliers.decisionSaved')}>{asText(treated.verdict_fr)}</Alert>
         </div>
       )}
 
@@ -176,7 +174,7 @@ export default function VoletAtypiques({ sid, series, active, onActive, statusBy
           <Card className="p-4">
             <div className="flex items-center justify-between gap-2 mb-3">
               <h3 className="text-[14px] font-semibold text-fg">
-                {detect.n} point(s) atypique(s){typeof detect.arima_order_fr === 'string' ? ` · ${detect.arima_order_fr}` : ''}
+                {t('outliers.countTitle', { count: detect.n })}{typeof detect.arima_order_fr === 'string' ? ` · ${detect.arima_order_fr}` : ''}
               </h3>
             </div>
             <SvgFrame svg={treated?.svg || detect.svg} height={240} emptyIcon={AlertTriangle}
@@ -186,7 +184,7 @@ export default function VoletAtypiques({ sid, series, active, onActive, statusBy
 
           {detect.n_ls > 0 && (
             <div className="mt-4">
-              <Alert tone="info" title="Changement de niveau détecté">
+              <Alert tone="info" title={t('outliers.levelShiftTitle')}>
                 <span className="inline-flex items-center gap-1.5"><Scissors size={13} strokeWidth={1.9} /> {detect.ls_bridge_fr}</span>
               </Alert>
             </div>
@@ -195,7 +193,7 @@ export default function VoletAtypiques({ sid, series, active, onActive, statusBy
           {/* Liste + traitement */}
           {outliers.length > 0 && !treated && (
             <Card className="p-5 mt-4">
-              <span className="eyebrow">Traiter</span>
+              <span className="eyebrow">{t('outliers.treatEyebrow')}</span>
               <ul className="mt-3 divide-y divide-border">
                 {outliers.map((o) => (
                   <li key={o.ind} className="flex items-center gap-3 py-2">
@@ -205,24 +203,24 @@ export default function VoletAtypiques({ sid, series, active, onActive, statusBy
                     <span className="font-mono text-[12px] text-fg w-24">{o.date}</span>
                     <Badge tone={o.type === 'LS' ? 'danger' : 'warning'}>{o.type_fr}</Badge>
                     <span className="text-[12px] text-muted ml-auto font-mono tabular-nums">
-                      ampl. {Number(o.magnitude).toPrecision(3)} · |t| {fmtP(o.t_stat)}
+                      {t('outliers.magnitudeShort')} {Number(o.magnitude).toPrecision(3)} · |t| {fmtP(o.t_stat)}
                     </span>
                   </li>
                 ))}
               </ul>
               <div className="mt-4 grid sm:grid-cols-[1fr_auto] gap-3 sm:items-end">
                 <div>
-                  <Label htmlFor="treatment">Traitement</Label>
+                  <Label htmlFor="treatment">{t('outliers.treatmentLabel')}</Label>
                   <Select id="treatment" value={treatment} onChange={(e) => setTreatment(e.target.value)}>
-                    {TREATMENTS.map((t) => <option key={t.value} value={t.value}>{t.label}</option>)}
+                    {TREATMENT_VALUES.map((v) => <option key={v} value={v}>{t('outliers.treatments.' + v)}</option>)}
                   </Select>
                 </div>
                 <div className="flex items-center gap-2">
-                  <Button icon={Check} loading={treating} onClick={treat}>Traiter les points cochés</Button>
+                  <Button icon={Check} loading={treating} onClick={treat}>{t('outliers.treatChecked')}</Button>
                   {/* Ne rien traiter est une décision, pas une absence de
                       décision : elle résout le volet et se lit dans le rapport. */}
                   <Button variant="ghost" size="sm" icon={Ban} loading={treating} onClick={decideNone}>
-                    N'en traiter aucun
+                    {t('outliers.treatNone')}
                   </Button>
                 </div>
               </div>
@@ -231,12 +229,12 @@ export default function VoletAtypiques({ sid, series, active, onActive, statusBy
 
           {detect.n === 0 && (
             <div className="mt-4 flex items-center gap-2 text-[13px] text-[var(--success)]">
-              <Check size={16} strokeWidth={2} /> Aucun point atypique : ce volet est résolu.
+              <Check size={16} strokeWidth={2} /> {t('outliers.noneFound')}
             </div>
           )}
           {treated && (
             <div className="mt-4 flex items-center gap-2 text-[13px] text-[var(--success)]">
-              <Check size={16} strokeWidth={2} /> {treated.n_treated} point(s) traité(s) : ce volet est résolu.
+              <Check size={16} strokeWidth={2} /> {t('outliers.treatedResolved', { count: treated.n_treated })}
             </div>
           )}
         </>

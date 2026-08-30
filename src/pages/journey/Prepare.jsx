@@ -13,6 +13,7 @@
 
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
+import { useTranslation } from 'react-i18next'
 import {
   ArrowRight, ShieldCheck, Sigma, AlertTriangle, Scissors, CalendarDays, ClipboardCheck,
 } from 'lucide-react'
@@ -23,6 +24,7 @@ import { useJourney } from '../../context/JourneyContext.jsx'
 import { findStepById, stepQuestion } from '../../lib/journey.js'
 import { api } from '../../lib/api.js'
 import { useVisibleSubSteps } from '../../lib/useApplicability.js'
+import i18n from '../../i18n/index.js'
 
 import VoletQualite from '../../components/prepare/VoletQualite.jsx'
 import VoletTransformation from '../../components/prepare/VoletTransformation.jsx'
@@ -34,16 +36,20 @@ import VoletFinalisation from '../../components/prepare/VoletFinalisation.jsx'
 // la finalisation de l'étape. Il ne peut donc jamais être masqué, même quand les
 // effets de calendrier sont sans objet (fréquence annuelle) : on change alors son
 // intitulé, et le volet n'affiche plus que la finalisation.
+// I18N : mêmes accesseurs (get label) que SUB_STEPS_FACTORY d'Explore.jsx —
+// `declared` (useApplicability.js) mémoïse le résultat tant que `app` ne
+// change pas, donc une bascule de langue seule ne le recalculerait jamais
+// avec des champs littéraux.
 const SUB_STEPS_FACTORY = (app) => {
   const calendarNa = app ? !app.seasonal_possible : false
   return [
-    { id: 'qualite', label: 'Qualité des données', icon: ShieldCheck },
-    { id: 'transformation', label: 'Transformation', icon: Sigma },
-    { id: 'atypiques', label: 'Points atypiques', icon: AlertTriangle },
-    { id: 'ruptures', label: 'Ruptures', icon: Scissors },
+    { id: 'qualite', get label() { return i18n.t('prepare:subSteps.qualite') }, icon: ShieldCheck },
+    { id: 'transformation', get label() { return i18n.t('prepare:subSteps.transformation') }, icon: Sigma },
+    { id: 'atypiques', get label() { return i18n.t('prepare:subSteps.atypiques') }, icon: AlertTriangle },
+    { id: 'ruptures', get label() { return i18n.t('prepare:subSteps.ruptures') }, icon: Scissors },
     {
       id: 'calendrier',
-      label: calendarNa ? 'Finalisation' : 'Effets de calendrier',
+      get label() { return i18n.t(calendarNa ? 'prepare:subSteps.finalisation' : 'prepare:subSteps.calendrier') },
       icon: calendarNa ? ClipboardCheck : CalendarDays,
     },
   ]
@@ -58,6 +64,7 @@ const VOLET_KEY = {
 export default function Prepare() {
   const { sid, refresh } = useJourney()
   const navigate = useNavigate()
+  const { t } = useTranslation('prepare')
   const step = findStepById('prepare')
 
   const [ctx, setCtx] = useState(null)
@@ -77,7 +84,7 @@ export default function Prepare() {
         setCtx(c)
         setActive(Object.keys(c.series || {})[0] || null)
       })
-      .catch((e) => { if (!cancelled) setLoadError(e?.message || 'Chargement impossible.') })
+      .catch((e) => { if (!cancelled) setLoadError(e?.message || t('page.loadErrorFallback')) })
     return () => { cancelled = true }
   }, [sid])
 
@@ -132,15 +139,15 @@ export default function Prepare() {
   // seul connaît le compte exact (3 valeurs manquantes, 2 dates en double…).
   const blockedHint = useCallback((voletId) => {
     const key = VOLET_KEY[voletId]
-    if (!status || !key) return 'Ce volet doit être résolu pour continuer.'
+    if (!status || !key) return t('page.blockedGeneric')
     const pending = (status.per_series || []).filter((ps) => !ps.detail?.[key])
     if (pending.length === 0) return null
     const shown = pending.slice(0, 2).map(
-      (ps) => `${ps.label} : ${ps.actions_fr?.[key] || 'à résoudre'}`
+      (ps) => t('page.seriesAction', { label: ps.label, action: ps.actions_fr?.[key] || t('page.toResolve') })
     )
     const rest = pending.length - shown.length
-    return `Reste à faire · ${shown.join(' · ')}${rest > 0 ? ` · et ${rest} autre(s) série(s)` : ''}`
-  }, [status])
+    return `${t('page.remainingBefore')} · ${shown.join(' · ')}${rest > 0 ? ` · ${t('page.remainingOtherSeries', { count: rest })}` : ''}`
+  }, [status, t])
 
   async function doFinish() {
     setFinishing(true); setFinishError(null)
@@ -149,7 +156,7 @@ export default function Prepare() {
       await refresh()
       navigate('/stationarity')
     } catch (e) {
-      setFinishError(e?.message || "La préparation n'a pas pu être finalisée.")
+      setFinishError(e?.message || t('page.finishFailed'))
       refreshStatus()
     } finally {
       setFinishing(false)
@@ -160,11 +167,11 @@ export default function Prepare() {
     <PageShell
       title={step.label}
       question={stepQuestion(step, ctx?.meta?.n_series)}
-      eyebrow={`Étape ${step.num} / 9`}
+      eyebrow={t('common:step.ofNine', { num: step.num })}
       description={
         ctx
-          ? `${ctx.meta.dataset_name} · ${ctx.meta.n_series} série(s) · ${ctx.meta.frequency_fr}. Corrigez ce qui doit l'être, en connaissance de cause ; le jeu de test reste réservé.`
-          : 'Quels problèmes dois-je corriger ?'
+          ? t('page.description', { dataset: ctx.meta.dataset_name, count: ctx.meta.n_series, freq: ctx.meta.frequency_fr })
+          : t('page.defaultQuestion')
       }
     >
       {children}
@@ -173,17 +180,17 @@ export default function Prepare() {
 
   if (loadError === 'empty') {
     return header(
-      <Alert tone="info" title="Rien à préparer pour l'instant">
-        Terminez d'abord l'Exploration : la Préparation reprend ses diagnostics (transformation recommandée, candidats).
+      <Alert tone="info" title={t('page.emptyTitle')}>
+        {t('page.emptyBody')}
         <div className="mt-3">
           <Button icon={ArrowRight} iconRight variant="secondary" size="sm" onClick={() => navigate('/explore')}>
-            Aller à l'exploration
+            {t('page.goToExplore')}
           </Button>
         </div>
       </Alert>
     )
   }
-  if (loadError) return header(<Alert tone="danger" title="Chargement impossible">{loadError}</Alert>)
+  if (loadError) return header(<Alert tone="danger" title={t('page.loadErrorTitle')}>{loadError}</Alert>)
   if (!ctx || !active) return header(<Skeleton className="w-full rounded-token-md" height={360} />)
 
   const common = { sid, series: seriesList, active, onActive: setActive, onChanged: refreshStatus }

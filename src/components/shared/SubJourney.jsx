@@ -30,6 +30,7 @@
    ========================================================================== */
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { useTranslation } from 'react-i18next'
 import { Check, ArrowRight } from 'lucide-react'
 import { cn, Button } from './ui.jsx'
 
@@ -58,7 +59,9 @@ const prefersReduced = () =>
   typeof window !== 'undefined' &&
   window.matchMedia?.('(prefers-reduced-motion: reduce)').matches
 
-export default function SubJourney({ steps, storageKey, continueLabel = 'Continuer', canContinue, blockedHint, resetKey, children }) {
+export default function SubJourney({ steps, storageKey, continueLabel, canContinue, blockedHint, resetKey, children }) {
+  const { t } = useTranslation()
+  const resolvedContinueLabel = continueLabel ?? t('subJourney.continue')
   const n = steps.length
   const [state, setState] = useState(() => loadState(storageKey, n, resetKey) || { current: 0, unlocked: 0, done: [] })
   const { current, unlocked, done } = state
@@ -129,7 +132,7 @@ export default function SubJourney({ steps, storageKey, continueLabel = 'Continu
   return (
     <div>
       {/* Mini-stepper horizontal */}
-      <nav aria-label="Sous-parcours d'exploration" className="mb-8 overflow-x-auto">
+      <nav aria-label={t('subJourney.ariaLabel')} className="mb-8 overflow-x-auto">
         <ol className="flex items-center gap-1 min-w-max">
           {steps.map((st, i) => {
             const stDone = isDone(st.id)
@@ -207,7 +210,7 @@ export default function SubJourney({ steps, storageKey, continueLabel = 'Continu
             onClick={goNext}
             disabled={typeof canContinue === 'function' ? !canContinue(currentStep.id) : false}
           >
-            {continueLabel}
+            {resolvedContinueLabel}
           </Button>
         </div>
       )}

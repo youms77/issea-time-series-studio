@@ -11,6 +11,7 @@
    identique pour toutes les séries.
    ========================================================================== */
 
+import { useTranslation } from 'react-i18next'
 import { cn } from '../shared/ui.jsx'
 
 const DOT = {
@@ -18,13 +19,15 @@ const DOT = {
   pending: 'var(--warning)',
   todo: 'var(--fg-subtle)',
 }
-const DOT_LABEL = { done: 'résolu', pending: 'action requise', todo: 'à faire' }
 
 export default function PrepareSeriesChips({ series, active, onChange, statusByName = {} }) {
+  const { t } = useTranslation('prepare')
+  // Construit à chaque rendu (et non en constante de module) pour suivre la langue.
+  const DOT_LABEL = { done: t('chips.statusDone'), pending: t('chips.statusPending'), todo: t('chips.statusTodo') }
   if (!series || series.length === 0) return null
   return (
     <div className="flex flex-wrap items-center gap-2 mb-5">
-      <span className="text-[12px] text-subtle mr-0.5">Série :</span>
+      <span className="text-[12px] text-subtle mr-0.5">{t('chips.seriesLabel')}</span>
       {series.map((s) => {
         const isActive = s.name === active
         const st = statusByName[s.name] || 'todo'
@@ -34,7 +37,7 @@ export default function PrepareSeriesChips({ series, active, onChange, statusByN
             type="button"
             onClick={() => onChange(s.name)}
             aria-pressed={isActive}
-            title={`${s.label} : ${DOT_LABEL[st]}`}
+            title={t('chips.seriesStatus', { label: s.label, status: DOT_LABEL[st] })}
             className={cn(
               'inline-flex items-center gap-2 px-3 py-1.5 rounded-full text-[12.5px] font-medium border max-w-[220px]',
               'transition-colors duration-token',

@@ -8,6 +8,10 @@
      appelle setAuthToken() à la connexion / déconnexion.
    - Gestion d'erreur alignée sur la convention backend :
      { error: true, message_fr: "..." } → on relance une Error(message_fr).
+     NOM HÉRITÉ : le champ s'appelle encore message_fr pour ne rien casser côté
+     lecture (une centaine de sites dans le frontend), mais depuis l'i18n il
+     contient le message dans la langue demandée par Accept-Language, pas
+     forcément du français. Voir setApiLang() ci-dessous.
 
    NOTE : le backend R n'est pas encore construit (phases P0-2 → P0-4). Les
    appels échoueront donc proprement (message clair) tant qu'il n'est pas lancé.
@@ -15,6 +19,34 @@
    ========================================================================== */
 
 const API_BASE = (import.meta.env && import.meta.env.VITE_API_URL) || ''
+
+/* -------- Langue de l'interface (mémoire du module) ------------------------
+   LanguageContext appelle setApiLang() à chaque bascule (et une première fois
+   au montage). Hydratation paresseuse depuis localStorage pour le même motif
+   que le jeton juste en dessous : un appel réseau émis avant le premier effet
+   de LanguageProvider ne doit pas repartir en français par défaut si
+   l'utilisateur avait choisi l'anglais lors d'une visite précédente. */
+const LANG_KEY = 'issea-lang'
+let apiLang = null
+let langHydrated = false
+
+export function setApiLang(lang) {
+  apiLang = lang === 'en' ? 'en' : 'fr'
+  langHydrated = true
+}
+
+function currentLang() {
+  if (!langHydrated) {
+    langHydrated = true
+    try {
+      const saved = localStorage.getItem(LANG_KEY)
+      apiLang = saved === 'en' ? 'en' : 'fr'
+    } catch {
+      apiLang = 'fr'
+    }
+  }
+  return apiLang || 'fr'
+}
 
 /* -------- Jeton d'authentification (mémoire du module) --------------------
    SessionContext appelle setAuthToken() à la connexion/déconnexion, mais il le
@@ -59,21 +91,23 @@ function currentToken() {
 function buildHeaders(json = true) {
   const h = {}
   if (json) h['Content-Type'] = 'application/json'
+  h['Accept-Language'] = currentLang()
   const t = currentToken()
   if (t) h['Authorization'] = `Bearer ${t}`
   return h
 }
 
-/* -------- Traitement de réponse (JSON + messages français) --------------- */
+/* -------- Traitement de réponse (JSON + messages dans la langue active) --- */
 async function handle(res) {
   const ct = res.headers.get('content-type') || ''
   const isJson = ct.includes('application/json')
   const payload = isJson ? await res.json().catch(() => null) : null
 
   if (!res.ok) {
+    const networkErrorMsg =
+      currentLang() === 'en' ? `Network error (HTTP ${res.status}).` : `Erreur réseau (HTTP ${res.status}).`
     const msg =
-      (payload && (payload.message_fr || payload.message || payload.detail)) ||
-      `Erreur réseau (HTTP ${res.status}).`
+      (payload && (payload.message_fr || payload.message || payload.detail)) || networkErrorMsg
     const err = new Error(msg)
     err.status = res.status
     if (res.status === 401) notifyAuthExpired()
@@ -113,7 +147,7 @@ async function getBlob(path) {
   if (!res.ok) {
     /* Une erreur reste servie en JSON (ou en texte) : on en extrait le message. */
     const ct = res.headers.get('content-type') || ''
-    let msg = `Erreur réseau (HTTP ${res.status}).`
+    let msg = currentLang() === 'en' ? `Network error (HTTP ${res.status}).` : `Erreur réseau (HTTP ${res.status}).`
     try {
       msg = ct.includes('application/json')
         ? (await res.json()).message_fr || msg
@@ -180,6 +214,11 @@ export const api = {
       if (sheet) form.append('sheet', sheet)
       return postForm('/api/import/upload', form)
     },
+    /* Jeux de démonstration : le fichier reste sur le serveur, mais la réponse a
+       EXACTEMENT la même forme que celle de upload() (même fonction d'ingestion
+       côté R). Les gestionnaires du dépôt manuel sont donc réutilisés tels quels. */
+    demoList: () => get('/api/import/demo-list'),
+    demo: (sid, datasetId) => post('/api/import/demo', { sid, dataset_id: datasetId }),
     pivot: (sid, idCols, periodCols) =>
       post('/api/import/pivot', { sid, id_cols: idCols, period_cols: periodCols }),
     /* frequency omis -> aperçu de détection seul (rien n'est persisté). */

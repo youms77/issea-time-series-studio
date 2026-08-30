@@ -8,27 +8,9 @@
    value : { color, log_y, show_points, ma_order, range:{start,end} }
    ========================================================================== */
 
+import { useTranslation } from 'react-i18next'
 import { Palette, LineChart, Baseline, Dot, ZoomIn } from 'lucide-react'
 import { cn } from '../shared/ui.jsx'
-
-/* Quatre couleurs choisissables (miroir des tokens backend issea_pick_color).
-   Rendu du swatch via tokens CSS : vert=succès, rouge=danger, bleu=accent,
-   noir=premier plan. « Auto » laisse la palette catégorielle décider. */
-export const PICK_COLORS = [
-  { name: null, label: 'Auto', swatch: null },
-  { name: 'green', label: 'Vert', swatch: 'var(--success)' },
-  { name: 'red', label: 'Rouge', swatch: 'var(--danger)' },
-  { name: 'blue', label: 'Bleu', swatch: 'var(--accent)' },
-  { name: 'black', label: 'Noir', swatch: 'var(--fg)' },
-]
-
-const MA_OPTIONS = [
-  { v: 0, l: 'Aucune' },
-  { v: 3, l: '3' },
-  { v: 4, l: '4' },
-  { v: 6, l: '6' },
-  { v: 12, l: '12' },
-]
 
 function ToggleBtn({ active, onClick, icon: Icon, children, title }) {
   return (
@@ -52,8 +34,27 @@ function ToggleBtn({ active, onClick, icon: Icon, children, title }) {
 }
 
 export default function PlotControls({ value, onChange, allowColor = true, bounds = null }) {
+  const { t } = useTranslation('explore')
   const set = (patch) => onChange({ ...value, ...patch })
   const range = value.range || {}
+
+  /* Quatre couleurs choisissables (miroir des tokens backend issea_pick_color).
+     Rendu du swatch via tokens CSS : vert=succès, rouge=danger, bleu=accent,
+     noir=premier plan. « Auto » laisse la palette catégorielle décider. */
+  const PICK_COLORS = [
+    { name: null, label: t('plotControls.colorAuto'), swatch: null },
+    { name: 'green', label: t('plotControls.colorGreen'), swatch: 'var(--success)' },
+    { name: 'red', label: t('plotControls.colorRed'), swatch: 'var(--danger)' },
+    { name: 'blue', label: t('plotControls.colorBlue'), swatch: 'var(--accent)' },
+    { name: 'black', label: t('plotControls.colorBlack'), swatch: 'var(--fg)' },
+  ]
+  const MA_OPTIONS = [
+    { v: 0, l: t('plotControls.maNone') },
+    { v: 3, l: '3' },
+    { v: 4, l: '4' },
+    { v: 6, l: '6' },
+    { v: 12, l: '12' },
+  ]
 
   return (
     <div className="flex flex-wrap items-center gap-2 mb-3">
@@ -86,16 +87,16 @@ export default function PlotControls({ value, onChange, allowColor = true, bound
         </div>
       )}
 
-      <ToggleBtn active={value.log_y} onClick={() => set({ log_y: !value.log_y })} icon={LineChart} title="Échelle logarithmique">
-        Log
+      <ToggleBtn active={value.log_y} onClick={() => set({ log_y: !value.log_y })} icon={LineChart} title={t('plotControls.logScaleTitle')}>
+        {t('plotControls.logLabel')}
       </ToggleBtn>
-      <ToggleBtn active={value.show_points} onClick={() => set({ show_points: !value.show_points })} icon={Dot} title="Afficher les points">
-        Points
+      <ToggleBtn active={value.show_points} onClick={() => set({ show_points: !value.show_points })} icon={Dot} title={t('plotControls.showPointsTitle')}>
+        {t('plotControls.pointsLabel')}
       </ToggleBtn>
 
       <label className="inline-flex items-center gap-1.5 text-[12px] text-muted">
         <Baseline size={13} strokeWidth={1.8} className="text-subtle" />
-        Moyenne mobile
+        {t('plotControls.movingAverageLabel')}
         <select
           value={value.ma_order || 0}
           onChange={(e) => set({ ma_order: Number(e.target.value) })}
@@ -110,7 +111,7 @@ export default function PlotControls({ value, onChange, allowColor = true, bound
       {bounds && (
         <label className="inline-flex items-center gap-1.5 text-[12px] text-muted">
           <ZoomIn size={13} strokeWidth={1.8} className="text-subtle" />
-          Période
+          {t('plotControls.periodLabel')}
           <input
             type="date"
             min={bounds.min}
@@ -134,7 +135,7 @@ export default function PlotControls({ value, onChange, allowColor = true, bound
               onClick={() => set({ range: {} })}
               className="text-[11px] text-accent hover:underline"
             >
-              réinitialiser
+              {t('plotControls.reset')}
             </button>
           )}
         </label>

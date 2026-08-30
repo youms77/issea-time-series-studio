@@ -8,6 +8,7 @@
    ========================================================================== */
 
 import { useMemo, useState } from 'react'
+import { useTranslation } from 'react-i18next'
 import { ArrowRight, Info } from 'lucide-react'
 import { api } from '../../lib/api.js'
 import { Button, Alert, cn } from '../shared/ui.jsx'
@@ -27,6 +28,7 @@ function looksLikePeriod(name) {
 }
 
 export default function OrientationCard({ sid, columns, onPivoted, pivotResult }) {
+  const { t } = useTranslation('import')
   const periodDefaults = useMemo(() => columns.filter((c) => looksLikePeriod(c.name)).map((c) => c.name), [columns])
   const idDefaults = useMemo(() => columns.filter((c) => !periodDefaults.includes(c.name)).map((c) => c.name), [columns, periodDefaults])
 
@@ -41,7 +43,7 @@ export default function OrientationCard({ sid, columns, onPivoted, pivotResult }
 
   async function handlePivot() {
     if (idCols.length === 0 || periodCols.length === 0) {
-      setError("Sélectionnez au moins une colonne d'identification et une colonne de période.")
+      setError(t('orientation.selectColumnsError'))
       return
     }
     setLoading(true)
@@ -50,7 +52,7 @@ export default function OrientationCard({ sid, columns, onPivoted, pivotResult }
       const res = await api.import.pivot(sid, idCols, periodCols)
       onPivoted(res)
     } catch (e) {
-      setError(e?.message || 'Le pivot a échoué.')
+      setError(e?.message || t('orientation.pivotFailed'))
     } finally {
       setLoading(false)
     }
@@ -62,15 +64,12 @@ export default function OrientationCard({ sid, columns, onPivoted, pivotResult }
         <div className="flex items-start gap-2.5 mb-3">
           <Info size={16} strokeWidth={1.8} className="text-info mt-0.5 shrink-0" />
           <p className="text-[13px] text-fg leading-relaxed">
-            Ce fichier ressemble à un format <strong>large</strong> : chaque ligne est une série
-            (ex. un pays), et chaque colonne est une période (ex. une année). Pour l'analyser, il
-            faut le basculer en format <strong>long</strong> : une colonne « date » et une colonne
-            par série.
+            {t('orientation.explainerBefore')} <strong>{t('orientation.explainerWide')}</strong> {t('orientation.explainerMiddle')} <strong>{t('orientation.explainerLong')}</strong> {t('orientation.explainerAfter')}
           </p>
         </div>
         <div className="flex items-center gap-4 justify-center flex-wrap">
           <MiniSchema
-            title="Avant (large)"
+            title={t('orientation.beforeLabel')}
             headers={['Pays', '1990', '1991', '1992']}
             rows={[
               ['Cameroun', '12', '13', '14'],
@@ -79,7 +78,7 @@ export default function OrientationCard({ sid, columns, onPivoted, pivotResult }
           />
           <ArrowRight size={20} strokeWidth={2} className="text-subtle shrink-0" />
           <MiniSchema
-            title="Après (long)"
+            title={t('orientation.afterLabel')}
             headers={['date', 'Cameroun', 'France']}
             rows={[
               ['1990', '12', '55'],
@@ -92,15 +91,15 @@ export default function OrientationCard({ sid, columns, onPivoted, pivotResult }
 
       <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
         <ColumnPicker
-          title="Colonnes d'identification"
-          hint="Ce qui distingue chaque série (ex. Pays, Nom de l'indicateur)."
+          title={t('orientation.idColumnsTitle')}
+          hint={t('orientation.idColumnsHint')}
           columns={columns}
           selected={idCols}
           onToggle={(n) => toggle(idCols, setIdCols, n)}
         />
         <ColumnPicker
-          title="Colonnes de période"
-          hint="Les colonnes qui représentent des dates (ex. 1990, 1991…)."
+          title={t('orientation.periodColumnsTitle')}
+          hint={t('orientation.periodColumnsHint')}
           columns={columns}
           selected={periodCols}
           onToggle={(n) => toggle(periodCols, setPeriodCols, n)}
@@ -110,23 +109,23 @@ export default function OrientationCard({ sid, columns, onPivoted, pivotResult }
       {error && <Alert tone="danger">{error}</Alert>}
 
       <div className="flex justify-end">
-        <Button loading={loading} onClick={handlePivot}>Basculer en format long</Button>
+        <Button loading={loading} onClick={handlePivot}>{t('orientation.pivotButton')}</Button>
       </div>
 
       {pivotResult && (
         <div className="space-y-3">
           <Alert tone="success">
-            {pivotResult.n_series} série{pivotResult.n_series > 1 ? 's' : ''} identifiée{pivotResult.n_series > 1 ? 's' : ''} après bascule.
+            {t('orientation.seriesIdentified', { count: pivotResult.n_series })}
           </Alert>
           <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
             <div>
-              <div className="eyebrow mb-2">Avant</div>
+              <div className="eyebrow mb-2">{t('orientation.beforeLabel')}</div>
               <DataGrid dense maxHeight={240}
                 columns={pivotResult.preview_before.columns.map((c) => ({ key: c.name, label: c.name, type: c.type }))}
                 rows={pivotResult.preview_before.rows} />
             </div>
             <div>
-              <div className="eyebrow mb-2">Après</div>
+              <div className="eyebrow mb-2">{t('orientation.afterLabel')}</div>
               <DataGrid dense maxHeight={240}
                 columns={pivotResult.preview_after.columns.map((c) => ({ key: c.name, label: c.name, type: c.type }))}
                 rows={pivotResult.preview_after.rows} />
@@ -139,6 +138,7 @@ export default function OrientationCard({ sid, columns, onPivoted, pivotResult }
 }
 
 function ColumnPicker({ title, hint, columns, selected, onToggle }) {
+  const { t } = useTranslation('import')
   return (
     <div className="rounded-token-md border border-border bg-surface p-4">
       <div className="mb-2">
@@ -158,7 +158,7 @@ function ColumnPicker({ title, hint, columns, selected, onToggle }) {
           </label>
         ))}
       </div>
-      <div className="mt-2 text-[11px] text-subtle">{selected.length} sélectionnée{selected.length > 1 ? 's' : ''}</div>
+      <div className="mt-2 text-[11px] text-subtle">{t('orientation.selectedCount', { count: selected.length })}</div>
     </div>
   )
 }

@@ -11,6 +11,7 @@
    ========================================================================== */
 
 import { useCallback, useEffect, useMemo, useState } from 'react'
+import { useTranslation } from 'react-i18next'
 import { useNavigate } from 'react-router-dom'
 import { ArrowRight, TrendingUp, CalendarRange, Sigma, Wand2, CheckCircle2, ScatterChart } from 'lucide-react'
 import PageShell from '../../components/shell/PageShell.jsx'
@@ -22,6 +23,7 @@ import { useJourney } from '../../context/JourneyContext.jsx'
 import { findStepById, stepQuestion } from '../../lib/journey.js'
 import { api } from '../../lib/api.js'
 import { useVisibleSubSteps } from '../../lib/useApplicability.js'
+import i18n from '../../i18n/index.js'
 
 import VoletTrend from '../../components/stationarity/VoletTrend.jsx'
 import VoletSaisonnalite from '../../components/stationarity/VoletSaisonnalite.jsx'
@@ -33,13 +35,17 @@ import VoletSerieStationnaire from '../../components/stationarity/VoletSerieStat
 // Le volet « Nature saisonnière » (HEGY) est RETIRÉ en fréquence annuelle : il n'y
 // a pas de racine unitaire saisonnière à tester quand il n'y a pas de saison.
 // Voir `journey_applicability()` (backend), source unique de la règle.
+//
+// I18N : mêmes accesseurs (get label) que SUB_STEPS_FACTORY de Prepare.jsx — ce
+// tableau est mémoïsé par useVisibleSubSteps, un `label` littéral figerait donc la
+// langue du premier rendu. i18n.t() est appelé à CHAQUE lecture de `.label`.
 const SUB_STEPS_FACTORY = () => [
-  { id: 'tendance', label: 'Forme de tendance', icon: TrendingUp },
-  { id: 'saisonnalite', label: 'Nature saisonnière', icon: CalendarRange },
-  { id: 'racine', label: 'Racine unitaire', icon: Sigma },
-  { id: 'stationnarisation', label: 'Mise en stationnarité', icon: Wand2 },
-  { id: 'validation', label: 'Validation', icon: CheckCircle2 },
-  { id: 'serie', label: 'Série stationnarisée', icon: ScatterChart },
+  { id: 'tendance', get label() { return i18n.t('stationarity:subSteps.tendance') }, icon: TrendingUp },
+  { id: 'saisonnalite', get label() { return i18n.t('stationarity:subSteps.saisonnalite') }, icon: CalendarRange },
+  { id: 'racine', get label() { return i18n.t('stationarity:subSteps.racine') }, icon: Sigma },
+  { id: 'stationnarisation', get label() { return i18n.t('stationarity:subSteps.stationnarisation') }, icon: Wand2 },
+  { id: 'validation', get label() { return i18n.t('stationarity:subSteps.validation') }, icon: CheckCircle2 },
+  { id: 'serie', get label() { return i18n.t('stationarity:subSteps.serie') }, icon: ScatterChart },
 ]
 const VOLET_KEY = {
   tendance: 'trend', saisonnalite: 'seasonality', racine: 'unitroot',
@@ -47,6 +53,7 @@ const VOLET_KEY = {
 }
 
 export default function Stationarity() {
+  const { t } = useTranslation('stationarity')
   const { sid, refresh } = useJourney()
   const navigate = useNavigate()
   const step = findStepById('stationarity')
@@ -69,7 +76,7 @@ export default function Stationarity() {
         setCtx(c)
         setActive(Object.keys(c.series || {})[0] || null)
       })
-      .catch((e) => { if (!cancelled) setLoadError(e?.message || 'Chargement impossible.') })
+      .catch((e) => { if (!cancelled) setLoadError(e?.message || t('page.loadErrorFallback')) })
     return () => { cancelled = true }
   }, [sid])
 
@@ -113,7 +120,7 @@ export default function Stationarity() {
       await refresh()
       navigate('/econometrics')
     } catch (e) {
-      setFinishError(e?.message || "La stationnarisation n'a pas pu être finalisée.")
+      setFinishError(e?.message || t('page.finishFailed'))
       refreshStatus()
     } finally {
       setFinishing(false)
@@ -124,11 +131,15 @@ export default function Stationarity() {
     <PageShell
       title={step.label}
       question={stepQuestion(step, ctx?.meta?.n_series)}
-      eyebrow={`Étape ${step.num} / 9`}
+      eyebrow={t('common:step.ofNine', { num: step.num })}
       description={
         ctx
-          ? `${ctx.meta.dataset_name} · ${ctx.meta.n_series} série(s) · ${ctx.meta.frequency_fr}. Tranchez la nature de la série (TS/DS), rendez-la stationnaire, révélez enfin ses moments.`
-          : 'Quelle est la nature de cette série ?'
+          ? t('page.description', {
+              dataset: ctx.meta.dataset_name,
+              count: ctx.meta.n_series,
+              freq: ctx.meta.frequency_fr,
+            })
+          : t('page.defaultQuestion')
       }
     >
       {children}
@@ -137,24 +148,24 @@ export default function Stationarity() {
 
   if (loadError === 'empty') {
     return header(
-      <Alert tone="info" title="Rien à stationnariser pour l'instant">
-        Importez d'abord un jeu de données pour démarrer le parcours.
+      <Alert tone="info" title={t('page.emptyTitle')}>
+        {t('page.emptyBody')}
       </Alert>
     )
   }
   if (loadError === 'unprepared') {
     return header(
-      <Alert tone="info" title="Terminez d'abord la Préparation">
-        La Stationnarisation lit la version <em>préparée figée</em> : revenez à la Préparation et cliquez sur « Terminer la préparation ».
+      <Alert tone="info" title={t('page.unpreparedTitle')}>
+        {t('page.unpreparedBodyBefore')}<em>{t('page.unpreparedBodyEm')}</em>{t('page.unpreparedBodyAfter')}
         <div className="mt-3">
           <Button icon={ArrowRight} iconRight variant="secondary" size="sm" onClick={() => navigate('/prepare')}>
-            Aller à la préparation
+            {t('page.goToPrepare')}
           </Button>
         </div>
       </Alert>
     )
   }
-  if (loadError) return header(<Alert tone="danger" title="Chargement impossible">{loadError}</Alert>)
+  if (loadError) return header(<Alert tone="danger" title={t('page.loadErrorTitle')}>{loadError}</Alert>)
   if (!ctx || !active) return header(<Skeleton className="w-full rounded-token-md" height={360} />)
 
   const common = { sid, series: seriesList, active, onActive: setActive, onChanged: refreshStatus }
@@ -168,7 +179,7 @@ export default function Stationarity() {
       storageKey={`stationarity:${sid}`}
       resetKey={resetKey}
       canContinue={canContinue}
-      blockedHint="Toutes les séries doivent être résolues pour ce volet."
+      blockedHint={t('page.blockedHint')}
     >
       {(stepId) => {
         switch (stepId) {

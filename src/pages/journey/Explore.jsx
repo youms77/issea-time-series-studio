@@ -17,6 +17,7 @@
 
 import { useEffect, useMemo, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
+import { useTranslation } from 'react-i18next'
 import {
   ArrowRight, LineChart, Sigma, Layers, CalendarRange, Waypoints, ScanSearch, Network,
 } from 'lucide-react'
@@ -28,6 +29,7 @@ import { useJourney } from '../../context/JourneyContext.jsx'
 import { findStepById, stepQuestion } from '../../lib/journey.js'
 import { api } from '../../lib/api.js'
 import { useVisibleSubSteps } from '../../lib/useApplicability.js'
+import i18n from '../../i18n/index.js'
 
 import VoletLectureGraphique from '../../components/explore/VoletLectureGraphique.jsx'
 import VoletVarianceTransform from '../../components/explore/VoletVarianceTransform.jsx'
@@ -44,25 +46,31 @@ import VoletRelations from '../../components/explore/VoletRelations.jsx'
 // cycle (filtre de Hodrick-Prescott) plutôt qu'en tendance, saison et résidu.
 // Fabrique déclarée hors du composant : sa référence doit être stable, sinon le
 // useMemo qui l'appelle se réévalue à chaque rendu.
+// I18N : `declared` (useApplicability.js) mémoïse le résultat de cette fabrique
+// tant que `app` ne change pas — une bascule de langue seule ne le recalculerait
+// donc jamais. Les labels sont des ACCESSEURS (get), pas des chaînes : chaque
+// lecture de `.label` relit i18n.t() dans la langue courante (même patron que
+// JOURNEY_STEPS dans src/lib/journey.js).
 const SUB_STEPS_FACTORY = (app) => {
   const seasonal = app ? Boolean(app.seasonal_possible) : true
   // Le volet « Relations entre series » n'existe QUE si plusieurs series ont ete
   // retenues : avec une seule, il n'y a pas de systeme a regarder.
   const multi = app ? Boolean(app.multivariate) : false
   return [
-    { id: 'lecture', label: 'Lecture graphique', icon: LineChart },
-    ...(multi ? [{ id: 'relations', label: 'Relations entre séries', icon: Network }] : []),
-    { id: 'decomposition', label: seasonal ? 'Décomposition' : 'Tendance & cycle', icon: Layers },
-    { id: 'variance', label: 'Variance & transformation', icon: Sigma },
-    { id: 'saisonnalite', label: 'Saisonnalité', icon: CalendarRange },
-    { id: 'acf', label: 'Autocorrélations', icon: Waypoints },
-    { id: 'synthese', label: 'Synthèse', icon: ScanSearch },
+    { id: 'lecture', get label() { return i18n.t('explore:subSteps.lecture') }, icon: LineChart },
+    ...(multi ? [{ id: 'relations', get label() { return i18n.t('explore:subSteps.relations') }, icon: Network }] : []),
+    { id: 'decomposition', get label() { return i18n.t(seasonal ? 'explore:subSteps.decomposition' : 'explore:subSteps.trendCycle') }, icon: Layers },
+    { id: 'variance', get label() { return i18n.t('explore:subSteps.variance') }, icon: Sigma },
+    { id: 'saisonnalite', get label() { return i18n.t('explore:subSteps.saisonnalite') }, icon: CalendarRange },
+    { id: 'acf', get label() { return i18n.t('explore:subSteps.acf') }, icon: Waypoints },
+    { id: 'synthese', get label() { return i18n.t('explore:subSteps.synthese') }, icon: ScanSearch },
   ]
 }
 
 export default function Explore() {
   const { sid, refresh } = useJourney()
   const navigate = useNavigate()
+  const { t } = useTranslation('explore')
   const step = findStepById('explore')
 
   const [ctx, setCtx] = useState(null)
@@ -82,7 +90,7 @@ export default function Explore() {
         setSelected(names.slice(0, Math.min(4, names.length)))
         setActive(names[0] || null)
       })
-      .catch((e) => { if (!cancelled) setLoadError(e?.message || 'Chargement impossible.') })
+      .catch((e) => { if (!cancelled) setLoadError(e?.message || t('page.loadErrorFallback')) })
     return () => { cancelled = true }
   }, [sid])
 
@@ -108,11 +116,17 @@ export default function Explore() {
     <PageShell
       title={step.label}
       question={stepQuestion(step, ctx?.meta?.n_series)}
-      eyebrow={`Étape ${step.num} / 9`}
+      eyebrow={t('common:step.ofNine', { num: step.num })}
       description={
         ctx
-          ? `${ctx.meta.dataset_name} · ${ctx.meta.n_series} série(s) · ${ctx.meta.frequency_fr} · du ${ctx.meta.start} au ${ctx.meta.end}. Exploration sur le train uniquement (le jeu de test reste réservé).`
-          : 'Que raconte cette série ?'
+          ? t('page.description', {
+              dataset: ctx.meta.dataset_name,
+              count: ctx.meta.n_series,
+              freq: ctx.meta.frequency_fr,
+              start: ctx.meta.start,
+              end: ctx.meta.end,
+            })
+          : t('page.defaultQuestion')
       }
     >
       {children}
@@ -121,18 +135,18 @@ export default function Explore() {
 
   if (loadError === 'empty') {
     return header(
-      <Alert tone="info" title="Aucune donnée à explorer">
-        Importez d'abord un jeu de données à l'étape Importation, puis revenez ici.
+      <Alert tone="info" title={t('page.emptyTitle')}>
+        {t('page.emptyBody')}
         <div className="mt-3">
           <Button icon={ArrowRight} iconRight variant="secondary" size="sm" onClick={() => navigate('/import')}>
-            Aller à l'importation
+            {t('page.goToImport')}
           </Button>
         </div>
       </Alert>
     )
   }
   if (loadError) {
-    return header(<Alert tone="danger" title="Chargement impossible">{loadError}</Alert>)
+    return header(<Alert tone="danger" title={t('page.loadErrorTitle')}>{loadError}</Alert>)
   }
   if (!ctx || !active) {
     return header(<Skeleton className="w-full rounded-token-md" height={360} />)

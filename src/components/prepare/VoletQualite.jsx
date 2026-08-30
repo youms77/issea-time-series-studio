@@ -17,6 +17,7 @@
    ========================================================================== */
 
 import { useEffect, useState } from 'react'
+import { useTranslation } from 'react-i18next'
 import { CalendarClock, CircleSlash, Copy, Rows3, Check, Ban, Wand2 } from 'lucide-react'
 import { useTheme } from '../../context/ThemeContext.jsx'
 import { Section, Card, Button, Alert, Badge, Select, Label } from '../shared/ui.jsx'
@@ -27,19 +28,11 @@ import PrepareSeriesChips from './PrepareSeriesChips.jsx'
 import { prepareInfo } from '../../content/prepareInfo.js'
 import { api } from '../../lib/api.js'
 
-const METHODS = [
-  { value: 'linear', label: 'Interpolation linéaire (courtes plages)' },
-  { value: 'spline', label: 'Interpolation spline (courbure douce)' },
-  { value: 'stine', label: 'Interpolation de Stineman (préserve la forme)' },
-  { value: 'kalman_struct', label: 'Kalman, modèle structurel (plages longues)' },
-  { value: 'kalman_arima', label: 'Kalman, modèle ARIMA (plages longues)' },
-  { value: 'locf', label: 'Report de la dernière valeur (LOCF)' },
-  { value: 'nocb', label: 'Report de la valeur suivante (NOCB)' },
-  { value: 'ma', label: 'Moyenne mobile (lissage local)' },
-  { value: 'seadec', label: 'Désaisonnalisation (si saisonnalité forte)' },
-]
+// Codes de méthode figés (ils partent au backend) ; seul le libellé est traduit.
+const METHOD_VALUES = ['linear', 'spline', 'stine', 'kalman_struct', 'kalman_arima', 'locf', 'nocb', 'ma', 'seadec']
 
 export default function VoletQualite({ sid, series, active, onActive, statusByName, onChanged }) {
+  const { t } = useTranslation('prepare')
   const { theme } = useTheme()
   const [calKey, setCalKey] = useState(0)
   const [missKey, setMissKey] = useState(0)
@@ -58,11 +51,11 @@ export default function VoletQualite({ sid, series, active, onActive, statusByNa
   useEffect(() => { setResult(null); setMissError(null) }, [active])
 
   const cal = useExplore(
-    (t) => api.prepare.calendarCheck({ sid, series: active, theme: t, ...calDims }),
+    (theme) => api.prepare.calendarCheck({ sid, series: active, theme, ...calDims }),
     [sid, active, calKey, calDims.width_in]
   )
   const miss = useExplore(
-    (t) => api.prepare.missingDetect({ sid, series: active, theme: t, ...missDims }),
+    (theme) => api.prepare.missingDetect({ sid, series: active, theme, ...missDims }),
     [sid, active, missKey, missDims.width_in]
   )
 
@@ -81,7 +74,7 @@ export default function VoletQualite({ sid, series, active, onActive, statusByNa
       setResult(null)
       onChanged?.()
     } catch (e) {
-      setCalError(e?.message || "La correction n'a pas abouti.")
+      setCalError(e?.message || t('quality.fixError'))
     } finally {
       setBusyFix(null)
     }
@@ -96,7 +89,7 @@ export default function VoletQualite({ sid, series, active, onActive, statusByNa
       setMissKey((k) => k + 1)
       onChanged?.()
     } catch (e) {
-      setMissError(e?.message || "L'imputation n'a pas abouti.")
+      setMissError(e?.message || t('quality.imputeError'))
     } finally {
       setImputing(false)
     }
@@ -110,19 +103,19 @@ export default function VoletQualite({ sid, series, active, onActive, statusByNa
 
   return (
     <Section
-      eyebrow="Volet" title="Qualité des données"
-      subtitle="Avant toute analyse, la série doit tenir sur un calendrier propre et ne comporter aucun trou : ni date en double, ni période absente, ni valeur manquante. Les deux vont ensemble, car insérer une période absente crée une valeur à imputer."
+      eyebrow={t('quality.eyebrow')} title={t('quality.title')}
+      subtitle={t('quality.subtitle')}
     >
       <PrepareSeriesChips series={series} active={active} onChange={onActive} statusByName={statusByName} />
 
       {/* ---- A. Calendrier (action globale, toutes séries) -------------------- */}
-      <div className="eyebrow mb-2">A · Calendrier</div>
-      {cal.error && <Alert tone="danger" title="Diagnostic impossible">{cal.error}</Alert>}
-      {calError && <div className="mb-4"><Alert tone="danger" title="Correction impossible">{calError}</Alert></div>}
+      <div className="eyebrow mb-2">{t('quality.sectionCalendar')}</div>
+      {cal.error && <Alert tone="danger" title={t('quality.diagnosticFailed')}>{cal.error}</Alert>}
+      {calError && <div className="mb-4"><Alert tone="danger" title={t('quality.fixFailed')}>{calError}</Alert></div>}
 
       <Card className="p-4">
         <div className="flex items-center gap-2 mb-3">
-          <h3 className="text-[14px] font-semibold text-fg flex-1">Frise du calendrier</h3>
+          <h3 className="text-[14px] font-semibold text-fg flex-1">{t('quality.calendarStrip')}</h3>
           <InfoPopover entry={prepareInfo.calendar_hygiene} />
         </div>
         <SvgFrame svg={cal.data?.svg} loading={cal.loading} height={130} emptyIcon={CalendarClock}
@@ -134,40 +127,40 @@ export default function VoletQualite({ sid, series, active, onActive, statusByNa
         )}
         {cal.data && (
           <p className="mt-1 text-[12px] text-subtle">
-            {cal.data.freq_fr} · {cal.data.n} observation(s) · du {cal.data.start} au {cal.data.end}
+            {t('quality.calendarMeta', { freq: cal.data.freq_fr, count: cal.data.n, start: cal.data.start, end: cal.data.end })}
           </p>
         )}
       </Card>
 
       {cal.data && !calClean && (
         <Card className="p-5 mt-4">
-          <span className="eyebrow">Corriger le calendrier</span>
+          <span className="eyebrow">{t('quality.fixCalendar')}</span>
           <div className="mt-3 space-y-4">
             {dup?.n > 0 && (
               <div className="flex flex-wrap items-center gap-2">
-                <Badge tone="danger"><Copy size={12} strokeWidth={2} /> {dup.n} date(s) en double</Badge>
-                <span className="text-[12.5px] text-muted mr-1">→ conserver :</span>
-                <Button size="sm" variant="secondary" loading={busyFix === 'first'} onClick={() => applyFix({ type: 'duplicates', keep: 'first' }, 'first')}>Première</Button>
-                <Button size="sm" variant="secondary" loading={busyFix === 'last'} onClick={() => applyFix({ type: 'duplicates', keep: 'last' }, 'last')}>Dernière</Button>
-                <Button size="sm" variant="secondary" loading={busyFix === 'mean'} onClick={() => applyFix({ type: 'duplicates', keep: 'mean' }, 'mean')}>Moyenne</Button>
+                <Badge tone="danger"><Copy size={12} strokeWidth={2} /> {t('quality.duplicates', { count: dup.n })}</Badge>
+                <span className="text-[12.5px] text-muted mr-1">{t('quality.keepArrow')}</span>
+                <Button size="sm" variant="secondary" loading={busyFix === 'first'} onClick={() => applyFix({ type: 'duplicates', keep: 'first' }, 'first')}>{t('quality.keepFirst')}</Button>
+                <Button size="sm" variant="secondary" loading={busyFix === 'last'} onClick={() => applyFix({ type: 'duplicates', keep: 'last' }, 'last')}>{t('quality.keepLast')}</Button>
+                <Button size="sm" variant="secondary" loading={busyFix === 'mean'} onClick={() => applyFix({ type: 'duplicates', keep: 'mean' }, 'mean')}>{t('quality.keepMean')}</Button>
               </div>
             )}
             {gaps?.n_dates > 0 && (
               <div className="flex flex-wrap items-center gap-2">
-                <Badge tone="warning"><Rows3 size={12} strokeWidth={2} /> {gaps.n_dates} période(s) manquante(s), {gaps.n_ranges} plage(s)</Badge>
+                <Badge tone="warning"><Rows3 size={12} strokeWidth={2} /> {t('quality.gaps', { dates: gaps.n_dates, ranges: gaps.n_ranges })}</Badge>
                 <Button size="sm" variant="secondary" loading={busyFix === 'gaps'} onClick={() => applyFix({ type: 'gaps' }, 'gaps')}>
-                  Insérer les dates manquantes (à imputer juste en dessous)
+                  {t('quality.insertGaps')}
                 </Button>
               </div>
             )}
             {irr?.is_irregular && (
-              <Alert tone="warning" title="Dates hors du pas régulier">
-                {irr.n} date(s) ne tombent pas sur le pas de fréquence attendu. Une agrégation de fréquence peut être nécessaire à l'importation.
+              <Alert tone="warning" title={t('quality.irregularTitle')}>
+                {t('quality.irregularBody', { count: irr.n })}
               </Alert>
             )}
             <div className="pt-1 border-t border-border">
               <Button size="sm" variant="ghost" icon={Ban} loading={busyFix === 'none'} onClick={() => applyFix({ type: 'none' }, 'none')}>
-                Ne rien corriger (décision explicite)
+                {t('quality.doNothing')}
               </Button>
             </div>
           </div>
@@ -176,19 +169,19 @@ export default function VoletQualite({ sid, series, active, onActive, statusByNa
 
       {cal.data && calClean && (
         <div className="mt-4 flex items-center gap-2 text-[13px] text-[var(--success)]">
-          <Check size={16} strokeWidth={2} /> Calendrier régulier.
+          <Check size={16} strokeWidth={2} /> {t('quality.calendarRegular')}
         </div>
       )}
 
       {/* ---- B. Valeurs manquantes (action par série) ------------------------- */}
-      <div className="eyebrow mt-8 mb-2">B · Valeurs manquantes</div>
-      {miss.error && <Alert tone="danger" title="Diagnostic impossible">{miss.error}</Alert>}
-      {missError && <div className="mb-4"><Alert tone="warning" title="Imputation">{missError}</Alert></div>}
+      <div className="eyebrow mt-8 mb-2">{t('quality.sectionMissing')}</div>
+      {miss.error && <Alert tone="danger" title={t('quality.diagnosticFailed')}>{miss.error}</Alert>}
+      {missError && <div className="mb-4"><Alert tone="warning" title={t('quality.imputeTitle')}>{missError}</Alert></div>}
 
       <Card className="p-4">
         <div className="flex items-center gap-2 mb-3">
           <h3 className="text-[14px] font-semibold text-fg flex-1">
-            {result ? 'Série complétée' : 'Valeurs manquantes'}
+            {result ? t('quality.seriesCompleted') : t('quality.missingValues')}
           </h3>
           <InfoPopover entry={prepareInfo.missing_imputation} />
         </div>
@@ -212,19 +205,19 @@ export default function VoletQualite({ sid, series, active, onActive, statusByNa
 
       {miss.data && !missComplete && (
         <Card className="p-5 mt-4">
-          <span className="eyebrow">Imputer</span>
+          <span className="eyebrow">{t('quality.imputeEyebrow')}</span>
           <div className="mt-3 grid sm:grid-cols-[1fr_auto] gap-3 sm:items-end">
             <div>
-              <Label htmlFor="impute-method">Méthode d'imputation</Label>
+              <Label htmlFor="impute-method">{t('quality.methodLabel')}</Label>
               <Select id="impute-method" value={method} onChange={(e) => setMethod(e.target.value)}>
-                {METHODS.map((m) => <option key={m.value} value={m.value}>{m.label}</option>)}
+                {METHOD_VALUES.map((v) => <option key={v} value={v}>{t('quality.methods.' + v)}</option>)}
               </Select>
             </div>
-            <Button icon={Wand2} loading={imputing} onClick={impute}>Imputer les manquants</Button>
+            <Button icon={Wand2} loading={imputing} onClick={impute}>{t('quality.imputeButton')}</Button>
           </div>
           {result && result.n_remaining > 0 && (
             <p className="mt-3 text-[12.5px] text-[var(--warning)]">
-              {result.n_remaining} valeur(s) restent manquantes : imputez-les (méthode différente) avant de poursuivre.
+              {t('quality.remaining', { count: result.n_remaining })}
             </p>
           )}
         </Card>
@@ -232,18 +225,18 @@ export default function VoletQualite({ sid, series, active, onActive, statusByNa
 
       {missComplete && (
         <div className="mt-4 flex items-center gap-2 text-[13px] text-[var(--success)]">
-          <Check size={16} strokeWidth={2} /> Série complète.
+          <Check size={16} strokeWidth={2} /> {t('quality.seriesComplete')}
         </div>
       )}
       {result?.complete && (
         <div className="mt-4 flex items-center gap-2 text-[13px] text-[var(--success)]">
-          <Check size={16} strokeWidth={2} /> {result.n_imputed} valeur(s) imputée(s) · série complète.
+          <Check size={16} strokeWidth={2} /> {t('quality.imputedComplete', { count: result.n_imputed })}
         </div>
       )}
 
       {cal.data && calClean && (result?.complete || missComplete) && (
         <div className="mt-6 flex items-center gap-2 text-[13px] text-[var(--success)]">
-          <Check size={16} strokeWidth={2} /> Calendrier propre et série complète : ce volet est résolu.
+          <Check size={16} strokeWidth={2} /> {t('quality.resolved')}
         </div>
       )}
     </Section>

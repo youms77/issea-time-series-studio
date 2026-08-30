@@ -27,22 +27,17 @@
 mv_comovement <- function(tr, series) {
   series <- series[series %in% names(tr$values)]
   if (length(series) < 2L) {
-    return(list(available = FALSE, message_fr = paste0(
-      "Ce volet compare plusieurs séries entre elles : sélectionnez-en au moins deux.")))
+    return(list(available = FALSE, message_fr = tr_("explore_mv_need_two")))
   }
   M <- as.matrix(tr$values[, series, drop = FALSE])
   complete <- stats::complete.cases(M)
   if (!any(complete)) {
-    return(list(available = FALSE, message_fr = paste0(
-      "Aucune date ne porte une valeur pour toutes les séries retenues : leur ",
-      "échantillon commun est vide, et rien ne peut être comparé.")))
+    return(list(available = FALSE, message_fr = tr_("explore_mv_no_common_dates")))
   }
   first <- which(complete)[1]
   base_vals <- M[first, ]
   if (any(!is.finite(base_vals)) || any(base_vals == 0)) {
-    return(list(available = FALSE, message_fr = paste0(
-      "La mise en base 100 exige une valeur non nulle à la date de référence pour ",
-      "chaque série. Ce n'est pas le cas ici.")))
+    return(list(available = FALSE, message_fr = tr_("explore_mv_base_zero")))
   }
   idx <- sweep(M, 2, base_vals, "/") * 100
   df <- do.call(rbind, lapply(seq_along(series), function(j) data.frame(
@@ -64,14 +59,7 @@ mv_comovement <- function(tr, series) {
   list(available = TRUE, df = df, base_date = format(tr$dates[first], "%Y-%m-%d"),
        coverage = coverage, n_common = n_common, n_total = length(tr$dates),
        series = as.list(unname(series)),
-       message_fr = sprintf(paste0(
-         "Séries ramenées à une base 100 au %s, la première date où toutes sont ",
-         "observées. L'échantillon commun compte %d observations sur %d. Aucun ",
-         "coefficient de liaison n'est calculé ici : sur des séries de niveau non ",
-         "stationnaires, une corrélation forte peut n'être que le reflet de deux ",
-         "tendances parallèles (régression fallacieuse, Granger et Newbold, 1974). ",
-         "Les corrélations sont calculées à la Stationnarisation, une fois les ",
-         "séries rendues stationnaires."),
+       message_fr = tr_("explore_mv_rebased",
          format(tr$dates[first], "%Y-%m-%d"), n_common, length(tr$dates)))
 }
 
@@ -99,10 +87,7 @@ mv_common_breaks <- function(sid, pw, tolerance = 1L) {
                    identical(b$decision, "conserver_candidat"), brk)
   if (length(rows) == 0) {
     return(list(available = TRUE, n_common = 0L, groups = list(),
-                message_fr = paste0(
-                  "Aucune rupture candidate n'a encore été conservée. Testez les ",
-                  "ruptures série par série, puis revenez : les dates proches d'une ",
-                  "série à l'autre seront rapprochées ici.")))
+                message_fr = tr_("prep_mv_no_candidate")))
   }
   dts <- as.Date(vapply(rows, function(b) as.character(b$date), character(1)))
   srs <- vapply(rows, function(b) as.character(b$series %||% ""), character(1))
@@ -137,18 +122,8 @@ mv_common_breaks <- function(sid, pw, tolerance = 1L) {
   n_common <- sum(vapply(out, function(x) isTRUE(x$common), logical(1)))
   list(available = TRUE, n_common = n_common, n_groups = length(out), groups = out,
        n_series = length(series), tolerance = tolerance,
-       message_fr = if (n_common == 0)
-         paste0("Aucune date de rupture n'est partagée par plusieurs séries. Chaque ",
-                "rupture semble propre à sa série. Ce rapprochement lit des résultats ",
-                "obtenus série par série ; il ne remplace pas un test de rupture en ",
-                "système (Bai, 2000 ; Qu et Perron, 2007), hors du périmètre de l'application.")
-       else
-         sprintf(paste0(
-           "%d date(s) de rupture reviennent sur au moins deux séries : c'est le ",
-           "signe d'un choc commun plutôt que d'accidents indépendants. Ce ",
-           "rapprochement lit des résultats obtenus série par série ; il ne remplace ",
-           "pas un test de rupture en système (Bai, 2000 ; Qu et Perron, 2007), hors ",
-           "du périmètre de l'application."), n_common))
+       message_fr = if (n_common == 0) tr_("prep_mv_none_shared")
+       else tr_("prep_mv_shared", n_common))
 }
 
 # ---- ③ Stationnarisation : la carte de décision du système --------------------
@@ -181,41 +156,23 @@ mv_system_decision <- function(sid, sp) {
   n_i2 <- sum(ds >= 2L, na.rm = TRUE)
 
   reco <- if (known < length(series)) {
-    list(model = NA_character_, title_fr = "Ordres d'intégration incomplets",
-         body_fr = sprintf(paste0(
-           "%d série(s) sur %d ont un ordre d'intégration posé. Terminez la ",
-           "validation pour les autres : c'est lui qui décide du modèle de système ",
-           "possible."), known, length(series)))
+    list(model = NA_character_, title_fr = tr_("stat_mv_incomplete_title"),
+         body_fr = tr_("stat_mv_incomplete_body", known, length(series)))
   } else if (n_i2 > 0) {
-    list(model = NA_character_, title_fr = "Une série est intégrée d'ordre 2",
-         body_fr = paste0(
-           "Le cadre habituel ne s'applique plus : ni le VECM ni le test aux bornes ",
-           "de Pesaran n'admettent une série I(2). Différenciez-la une fois de plus, ",
-           "ou retirez-la du système."))
+    list(model = NA_character_, title_fr = tr_("stat_mv_i2_title"),
+         body_fr = tr_("stat_mv_i2_body"))
   } else if (n_i1 >= 2 && n_i0 == 0) {
-    list(model = "vecm", title_fr = "Toutes les séries sont I(1) : testez la cointégration",
-         body_fr = paste0(
-           "Des séries toutes intégrées d'ordre 1 peuvent partager une tendance ",
-           "stochastique commune. Le test de Johansen tranche : s'il trouve au moins ",
-           "une relation de cointégration, le VECM sépare l'ajustement de court terme ",
-           "de l'équilibre de long terme. S'il n'en trouve aucune, un VAR sur séries ",
-           "différenciées reste valable."))
+    list(model = "vecm", title_fr = tr_("stat_mv_vecm_title"),
+         body_fr = tr_("stat_mv_vecm_body"))
   } else if (n_i1 >= 1 && n_i0 >= 1) {
-    list(model = "ardl_ecm", title_fr = "Ordres d'intégration mixtes : ARDL et bornes de Pesaran",
-         body_fr = sprintf(paste0(
-           "%d série(s) I(1) et %d série(s) I(0) : le VECM exige un ordre commun et ne ",
-           "s'applique donc pas. Le modèle ARDL admet ce mélange, et le test aux bornes ",
-           "de Pesaran, Shin et Smith y tranche l'existence d'une relation de long terme."),
-           n_i1, n_i0))
+    list(model = "ardl_ecm", title_fr = tr_("stat_mv_ardl_title"),
+         body_fr = tr_("stat_mv_ardl_body", n_i1, n_i0))
   } else if (n_i0 >= 2) {
-    list(model = "var", title_fr = "Toutes les séries sont stationnaires : VAR en niveau",
-         body_fr = paste0(
-           "Aucune tendance stochastique à éliminer, donc aucune cointégration à ",
-           "chercher : le VAR s'estime directement sur les niveaux. C'est le cas le ",
-           "plus simple, et il ne demande aucune transformation supplémentaire."))
+    list(model = "var", title_fr = tr_("stat_mv_var_title"),
+         body_fr = tr_("stat_mv_var_body"))
   } else {
-    list(model = NA_character_, title_fr = "Une seule série exploitable",
-         body_fr = "Un modèle de système demande au moins deux séries résolues.")
+    list(model = NA_character_, title_fr = tr_("stat_mv_single_title"),
+         body_fr = tr_("stat_mv_single_body"))
   }
 
   # CORRÉLATIONS, et seulement ici : les séries sont stationnarisées, donc les
@@ -237,19 +194,13 @@ mv_correlations <- function(sid, series, sp, max_lag = 4L) {
   names(vs) <- series
   vs <- Filter(Negate(is.null), vs)
   if (length(vs) < 2L) {
-    return(list(available = FALSE, message_fr = paste0(
-      "Les corrélations sont calculées sur les séries STATIONNARISÉES : appliquez ",
-      "la mise en stationnarité à au moins deux séries pour les obtenir. Sur des ",
-      "séries de niveau, une corrélation forte peut n'être qu'un artefact de deux ",
-      "tendances parallèles.")))
+    return(list(available = FALSE, message_fr = tr_("stat_mv_corr_need_two")))
   }
   # Les séries n'ont pas toutes la même longueur après différenciation : on les
   # aligne sur leurs DATES communes, jamais sur leurs positions.
   common <- Reduce(intersect, lapply(vs, function(x) as.character(x$d)))
   if (length(common) < 8L) {
-    return(list(available = FALSE, message_fr = sprintf(paste0(
-      "Seules %d dates sont communes aux séries stationnarisées : trop peu pour une ",
-      "corrélation lisible."), length(common))))
+    return(list(available = FALSE, message_fr = tr_("stat_mv_corr_too_few_dates", length(common))))
   }
   M <- do.call(cbind, lapply(vs, function(x) x$v[match(common, as.character(x$d))]))
   # `unname` INDISPENSABLE : vapply conserve les noms de `vs`, et un vecteur nommé
@@ -281,11 +232,5 @@ mv_correlations <- function(sid, series, sp, max_lag = 4L) {
   }
   list(available = TRUE, n_obs = nrow(M), names = as.list(unname(colnames(M))),
        matrix = cells, cross = pairs, max_lag = max_lag,
-       message_fr = sprintf(paste0(
-         "Corrélations calculées sur %d dates communes des séries STATIONNARISÉES. ",
-         "C'est le seul endroit du parcours où elles sont licites : sur des séries de ",
-         "niveau non stationnaires, elles mesureraient surtout des tendances ",
-         "parallèles. Un décalage optimal non nul suggère qu'une série précède ",
-         "l'autre, ce que l'analyse dynamique (étape 8) permettra d'examiner."),
-         nrow(M)))
+       message_fr = tr_("stat_mv_corr_computed", nrow(M)))
 }

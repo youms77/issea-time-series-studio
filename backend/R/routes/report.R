@@ -27,18 +27,18 @@
   if (is.null(sid) || !session_exists(sid)) {
     res$status <- 404
     return(list(err = list(error = TRUE,
-      message_fr = "Session introuvable ou expirée. Importez de nouveau vos données.")))
+      message_fr = tr_("rp_err_session"))))
   }
   ctx <- ctx_get(sid)
   if (is.null(ctx$meta$n_obs)) {
     res$status <- 400
     return(list(err = list(error = TRUE,
-      message_fr = "Aucune donnée importée : il n'y a rien à restituer. Commencez par l'importation.")))
+      message_fr = tr_("rp_guard_no_data"))))
   }
   if (!("explore" %in% (ctx$steps_visited %||% character(0)))) {
     res$status <- 400
     return(list(err = list(error = TRUE,
-      message_fr = "Le rapport devient disponible une fois l'exploration parcourue : un rapport qui n'a rien observé n'a rien à restituer.")))
+      message_fr = tr_("rp_guard_no_explore"))))
   }
   list(sid = sid, ctx = ctx)
 }
@@ -50,18 +50,16 @@
   raster_ok <- requireNamespace("rsvg", quietly = TRUE)
   list(
     list(id = "html", label_fr = "HTML", available = TRUE, recommended = TRUE,
-         detail_fr = "Document autoporteur : graphiques vectoriels intégrés, s'ouvre dans n'importe quel navigateur, sans dépendance.",
+         detail_fr = tr_("rp_fmt_html_detail"),
          reason_fr = NA_character_),
     list(id = "docx", label_fr = "Word", available = docx_ok, recommended = FALSE,
-         detail_fr = if (raster_ok)
-             "Document Word modifiable. Les graphiques y sont convertis en images haute résolution."
-           else "Document Word modifiable. Les graphiques ne pourront pas y être intégrés sur ce poste.",
-         reason_fr = if (docx_ok) NA_character_
-           else "La génération Word n'est pas disponible sur ce poste (composant manquant côté serveur)."),
+         detail_fr = if (raster_ok) tr_("rp_fmt_docx_detail")
+           else tr_("rp_fmt_docx_detail_noraster"),
+         reason_fr = if (docx_ok) NA_character_ else tr_("rp_fmt_docx_unavailable")),
     list(id = "pdf", label_fr = "PDF", available = isTRUE(pdf_eng$available), recommended = FALSE,
          detail_fr = if (isTRUE(pdf_eng$available))
-             sprintf("Mise en page identique au HTML, imprimée via %s.", pdf_eng$name_fr)
-           else "Format d'impression figé.",
+             tr_("rp_fmt_pdf_detail", pdf_eng$name_fr)
+           else tr_("rp_fmt_pdf_detail_off"),
          reason_fr = if (isTRUE(pdf_eng$available)) NA_character_ else pdf_eng$reason_fr)
   )
 }
@@ -104,14 +102,14 @@ function(req, res) {
   if (!(format %in% c("html", "docx", "pdf"))) {
     res$status <- 400
     return(clean_for_json(list(error = TRUE,
-      message_fr = "Format inconnu : choisissez HTML, Word ou PDF.")))
+      message_fr = tr_("rp_err_unknown_format"))))
   }
 
   fmt_info <- Filter(function(f) identical(f$id, format), .rep_formats())[[1]]
   if (!isTRUE(fmt_info$available)) {
     res$status <- 400
-    return(clean_for_json(list(error = TRUE, message_fr = fmt_info$reason_fr %||%
-      "Ce format n'est pas disponible sur ce poste.")))
+    return(clean_for_json(list(error = TRUE,
+      message_fr = fmt_info$reason_fr %||% tr_("rp_err_format_off"))))
   }
 
   sections <- body$sections
@@ -119,7 +117,7 @@ function(req, res) {
   if (!is.null(sections) && length(sections) == 0) {
     res$status <- 400
     return(clean_for_json(list(error = TRUE,
-      message_fr = "Sélectionnez au moins une section à inclure dans le rapport.")))
+      message_fr = tr_("rp_err_no_section"))))
   }
 
   model <- tryCatch(
@@ -128,11 +126,11 @@ function(req, res) {
     error = function(e) e)
   if (inherits(model, "error")) {
     res$status <- 500
-    return(clean_for_json(list(error = TRUE, message_fr = sprintf(
-      "Le rapport n'a pas pu être construit : %s", conditionMessage(model)))))
+    return(clean_for_json(list(error = TRUE,
+      message_fr = tr_("rp_err_model", conditionMessage(model)))))
   }
 
-  base <- sprintf("rapport-%s-%s",
+  base <- sprintf("%s-%s-%s", tr_("rp_file_prefix"),
                   gsub("[^A-Za-z0-9]+", "-", substr(model$meta$dataset_fr, 1, 40)),
                   format(Sys.time(), "%Y%m%d-%H%M"))
   out_path <- tempfile(pattern = paste0(base, "-"), fileext = paste0(".", format))
@@ -149,13 +147,13 @@ function(req, res) {
       r <- report_render_pdf(html, out_path)
       list(ok = isTRUE(r$ok), message_fr = r$message_fr)
     }
-  }, error = function(e) list(ok = FALSE, message_fr = sprintf(
-    "La génération a échoué : %s", conditionMessage(e))))
+  }, error = function(e) list(ok = FALSE,
+    message_fr = tr_("rp_err_generate", conditionMessage(e))))
 
   if (!isTRUE(result$ok) || !file.exists(out_path)) {
     res$status <- 500
     return(clean_for_json(list(error = TRUE,
-      message_fr = result$message_fr %||% "La génération du rapport a échoué.")))
+      message_fr = result$message_fr %||% tr_("rp_err_generate_plain"))))
   }
 
   ctype <- switch(format,
@@ -170,8 +168,7 @@ function(req, res) {
 
   included <- Filter(function(s) isTRUE(s$included), model$sections)
   ctx_mark_visited(sid, "report")
-  ctx_log_decision(sid, "report", sprintf(
-    "Rapport généré au format %s : %d section(s) incluses sur %d.",
+  ctx_log_decision(sid, "report", tr_("rp_log_generated",
     toupper(format), length(included), length(REPORT_SECTION_IDS)))
 
   clean_for_json(list(
@@ -193,12 +190,12 @@ function(req, res) {
 function(token, sid, req, res) {
   if (is.null(sid) || !session_exists(sid)) {
     res$status <- 404
-    return(charToRaw("Session introuvable ou expirée."))
+    return(charToRaw(tr_("rp_err_download_session")))
   }
   rec <- store_get(sid, paste0("report_file::", token))
   if (is.null(rec) || !file.exists(rec$path)) {
     res$status <- 404
-    return(charToRaw("Rapport introuvable ou expiré : générez-le de nouveau."))
+    return(charToRaw(tr_("rp_err_download_missing")))
   }
   res$setHeader("Content-Type", rec$content_type)
   res$setHeader("Content-Disposition",

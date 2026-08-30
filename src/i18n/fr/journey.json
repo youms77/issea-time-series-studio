@@ -1,0 +1,53 @@
+{
+  "sectionTitle": "Parcours en 9 étapes",
+  "steps": {
+    "import": {
+      "label": "Importation",
+      "question": "Quelles données vais-je analyser ?",
+      "prereq": "Connectez-vous pour démarrer une analyse."
+    },
+    "explore": {
+      "label": "Exploration",
+      "question": "Que raconte cette série ?",
+      "questionPlural": "Que racontent ces séries, et bougent-elles ensemble ?",
+      "prereq": "Importez d’abord des données."
+    },
+    "prepare": {
+      "label": "Préparation",
+      "question": "Quels problèmes dois-je corriger ?",
+      "questionPlural": "Quels problèmes dois-je corriger, sur chaque série et sur le système ?",
+      "prereq": "Passez d’abord par l’étape Exploration."
+    },
+    "stationarity": {
+      "label": "Stationnarisation",
+      "question": "Quelle est la nature de cette série, et comment la rendre compatible avec les modèles ?",
+      "questionPlural": "Quelle est la nature de ces séries, et que leur système autorise-t-il comme modèle ?",
+      "prereq": "Passez d’abord par l’étape Préparation."
+    },
+    "econometrics": {
+      "label": "Modélisation économétrique",
+      "question": "Quel modèle est le plus adapté ?",
+      "prereq": "Posez d’abord un verdict de stationnarité (ou assumez-le)."
+    },
+    "ml": {
+      "label": "Machine Learning",
+      "question": "Un modèle algorithmique fait-il mieux ?",
+      "prereq": "Posez d’abord un verdict de stationnarité (ou assumez-le)."
+    },
+    "forecast": {
+      "label": "Prévision & Comparaison",
+      "question": "Puis-je faire confiance à ces modèles, et que va-t-il probablement se passer ?",
+      "prereq": "Estimez au moins un modèle (étape 5 ou 6)."
+    },
+    "dynamics": {
+      "label": "Analyse dynamique",
+      "question": "Comment les variables interagissent-elles dans le temps ?",
+      "prereq": "Estimez un modèle multivarié (VAR ou VECM)."
+    },
+    "report": {
+      "label": "Rapport",
+      "question": "Comment restituer honnêtement ce que j’ai trouvé ?",
+      "prereq": "Terminez au moins l’étape Exploration."
+    }
+  }
+}

@@ -6,12 +6,15 @@
    ========================================================================== */
 
 import { Link } from 'react-router-dom'
+import { useTranslation } from 'react-i18next'
 import { Sun, Moon } from 'lucide-react'
 import { useTheme } from '../../context/ThemeContext.jsx'
+import LanguageToggle from './LanguageToggle.jsx'
 import { Card } from './ui.jsx'
 
 export default function AuthShell({ title, subtitle, children }) {
   const { theme, toggle } = useTheme()
+  const { t } = useTranslation()
 
   return (
     <div className="min-h-screen bg-canvas flex flex-col">
@@ -23,17 +26,20 @@ export default function AuthShell({ title, subtitle, children }) {
           </span>
           <span className="flex items-baseline gap-1.5">
             <span className="font-semibold text-[15px] tracking-tight text-fg">ISSEA</span>
-            <span className="eyebrow hidden sm:inline">Time Series Studio</span>
+            <span className="eyebrow hidden sm:inline">{t('brand')}</span>
           </span>
         </Link>
-        <button
-          onClick={toggle}
-          aria-label="Changer le thème"
-          title={theme === 'dark' ? 'Passer en clair' : 'Passer en sombre'}
-          className="grid place-items-center w-9 h-9 rounded-token border border-border text-muted hover:text-fg hover:border-border-strong transition-colors duration-token"
-        >
-          {theme === 'dark' ? <Sun size={16} strokeWidth={1.75} /> : <Moon size={16} strokeWidth={1.75} />}
-        </button>
+        <div className="flex items-center gap-2">
+          <LanguageToggle variant="outline" />
+          <button
+            onClick={toggle}
+            aria-label={t('theme.toggle')}
+            title={theme === 'dark' ? t('theme.toLight') : t('theme.toDark')}
+            className="grid place-items-center w-9 h-9 rounded-token border border-border text-muted hover:text-fg hover:border-border-strong transition-colors duration-token"
+          >
+            {theme === 'dark' ? <Sun size={16} strokeWidth={1.75} /> : <Moon size={16} strokeWidth={1.75} />}
+          </button>
+        </div>
       </header>
 
       {/* Carte centrée */}

@@ -18,17 +18,19 @@
    ========================================================================== */
 
 import { useState } from 'react'
+import { useTranslation } from 'react-i18next'
 import { Layers, ChevronDown } from 'lucide-react'
 import { Badge, cn } from '../shared/ui.jsx'
-import { asArray, fmtNum, statusTone } from './util.js'
+import { asArray, fmtNum, statusTone, hypothesisStatusLabel } from './util.js'
 
-const DEFAULT_FOOTER_NOTE =
-  'La comparaison honnête (évaluation sur le test, Diebold-Mariano, classement) se fera à l’étape 7 (Prévision & Comparaison).'
-
-export default function RunsPanel({ models, layout = 'vertical', footerNote = DEFAULT_FOOTER_NOTE }) {
+export default function RunsPanel({ models, layout = 'vertical', footerNote = undefined }) {
+  const { t } = useTranslation('common')
   const [open, setOpen] = useState(true)
   const runs = asArray(models)
   const horizontal = layout === 'horizontal'
+  // `undefined` = note par défaut ; `null` = note volontairement supprimée par
+  // l'appelant (la page 7, qui EST déjà l'étape vers laquelle la note renvoie).
+  const note = footerNote === undefined ? t('runs.footerNote') : footerNote
 
   return (
     <div className="rounded-token-md border border-border bg-surface-2 shadow-token-sm overflow-hidden">
@@ -37,8 +39,8 @@ export default function RunsPanel({ models, layout = 'vertical', footerNote = DE
           <Layers size={15} strokeWidth={1.9} />
         </span>
         <div className="min-w-0 flex-1">
-          <div className="text-[13px] font-semibold text-fg">Modèles estimés</div>
-          <div className="text-[11.5px] text-subtle">{runs.length} run{runs.length > 1 ? 's' : ''} dans cette session</div>
+          <div className="text-[13px] font-semibold text-fg">{t('runs.title')}</div>
+          <div className="text-[11.5px] text-subtle">{t('runs.count', { count: runs.length })}</div>
         </div>
         <ChevronDown size={15} className={cn('text-subtle transition-transform', open && 'rotate-180')} />
       </button>
@@ -46,7 +48,7 @@ export default function RunsPanel({ models, layout = 'vertical', footerNote = DE
         <div className="px-3 pb-3 pt-1 border-t border-border">
           {runs.length === 0 ? (
             <p className="text-[12px] text-muted leading-relaxed py-2 px-1">
-              Aucun modèle estimé pour l’instant. Estimez un modèle : il apparaîtra ici.
+              {t('runs.empty')}
             </p>
           ) : (
             // La barre de défilement est stylée globalement (index.css) : elle
@@ -62,7 +64,7 @@ export default function RunsPanel({ models, layout = 'vertical', footerNote = DE
                 >
                   <div className="flex items-center justify-between gap-2">
                     <span className="text-[12.5px] font-medium text-fg truncate">{m.label_fr || m.model_id}</span>
-                    {m.multivariate && <Badge tone="info">multivarié</Badge>}
+                    {m.multivariate && <Badge tone="info">{t('runs.multivariate')}</Badge>}
                   </div>
                   <div className="text-[11px] text-subtle font-mono mt-0.5 truncate">{m.spec_fr}</div>
                   <div className="flex items-center gap-2 mt-1.5 flex-wrap">
@@ -71,15 +73,15 @@ export default function RunsPanel({ models, layout = 'vertical', footerNote = DE
                     </span>
                     {m.aic != null && isFinite(m.aic) && <span className="text-[11px] font-mono text-subtle">AIC {fmtNum(m.aic, 1)}</span>}
                     {typeof m.hypotheses_status === 'string' && (
-                      <Badge tone={statusTone(m.hypotheses_status)}>{m.hypotheses_status}</Badge>
+                      <Badge tone={statusTone(m.hypotheses_status)}>{hypothesisStatusLabel(m.hypotheses_status)}</Badge>
                     )}
                   </div>
                 </li>
               ))}
             </ul>
           )}
-          {footerNote && (
-            <p className="text-[11px] text-subtle leading-relaxed mt-3 px-1">{footerNote}</p>
+          {note && (
+            <p className="text-[11px] text-subtle leading-relaxed mt-3 px-1">{note}</p>
           )}
         </div>
       )}

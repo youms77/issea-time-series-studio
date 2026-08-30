@@ -38,18 +38,35 @@
 # GARDE COMMUNE & ACCÈS AU TEST RÉSERVÉ
 # ==============================================================================
 
+#' Libellé affiché d'un run, RELOCALISÉ à la lecture. `rec$meta$label_fr` a été
+#' figé dans la langue de la requête qui a ESTIMÉ le modèle ; l'étape 7 le relit
+#' bien plus tard, éventuellement dans l'autre langue. On repasse donc par le
+#' registre — économétrique ou ML selon le module — qui, lui, suit la langue
+#' courante. Le libellé stocké ne sert que de repli.
+fc_run_label <- function(rec) {
+  mid <- rec$model_id %||% rec$meta$model_id %||% ""
+  if (identical(rec$meta$module, "ml")) {
+    m <- ml_registry_find(mid)
+    if (!is.null(m)) return(ml_model_localize(m)$label_fr)
+  } else {
+    m <- registry_find(mid)
+    if (!is.null(m)) return(model_localize(m)$label_fr)
+  }
+  rec$meta$label_fr %||% mid
+}
+
 .fc_guard <- function(body, res) {
   sid <- body$sid
   if (is.null(sid) || !session_exists(sid)) {
     res$status <- 404
     return(list(err = list(error = TRUE,
-      message_fr = "Session introuvable ou expirée. Importez de nouveau vos données.")))
+      message_fr = tr_("fc_session_expired"))))
   }
   sp <- stationarity_prepared(sid)
   if (is.null(sp)) {
     res$status <- 400
     return(list(err = list(error = TRUE,
-      message_fr = "Aucune série préparée : terminez d'abord la Préparation puis la Stationnarisation avant la prévision.")))
+      message_fr = tr_("fc_no_prepared"))))
   }
   list(sid = sid, sp = sp)
 }
@@ -226,8 +243,8 @@ forecast_arima_family <- function(sid, sp, rec, dates) {
 
   if (needs_destat) {
     plan <- .fc_transform_plan(sid, s)
-    if (is.null(plan)) return(list(available = FALSE, message_fr = sprintf(
-      "Le plan de mise en stationnarité de « %s » est introuvable : repassez par la Stationnarisation.", sp_label(sp, s))))
+    if (is.null(plan)) return(list(available = FALSE,
+      message_fr = tr_("fc_plan_missing", sp_label(sp, s))))
     n_sims <- 400L
     orig_mat <- matrix(NA_real_, nrow = h, ncol = n_sims)
     for (i in seq_len(n_sims)) {
@@ -238,18 +255,14 @@ forecast_arima_family <- function(sid, sp, rec, dates) {
     mean_fc <- rowMeans(orig_mat, na.rm = TRUE)
     qrow <- function(pr) apply(orig_mat, 1, stats::quantile, probs = pr, na.rm = TRUE, names = FALSE)
     b80 <- .fc_order_bounds(qrow(0.10), qrow(0.90)); b95 <- .fc_order_bounds(qrow(0.025), qrow(0.975))
-    detail <- sprintf(
-      "Simulation (%d trajectoires) sur la série stationnarisée (étape 4, méthode « %s »), ré-intégration/dé-tendance déterministe par trajectoire, puis inversion de la transformation « %s » (étape 3).",
-      n_sims, plan$method %||% "none", tr$method %||% "none")
+    detail <- tr_("fc_detail_arima_sim", n_sims, plan$method %||% "none", tr$method %||% "none")
   } else {
     fc <- forecast::forecast(fit, h = h, xreg = future_xreg, level = c(80, 95))
     to_orig <- function(x) invert_p3_transform(x, tr)
     mean_fc <- to_orig(as.numeric(fc$mean))
     b80 <- .fc_order_bounds(to_orig(as.numeric(fc$lower[, "80%"])), to_orig(as.numeric(fc$upper[, "80%"])))
     b95 <- .fc_order_bounds(to_orig(as.numeric(fc$lower[, "95%"])), to_orig(as.numeric(fc$upper[, "95%"])))
-    detail <- sprintf(
-      "Prévision directe (forecast::forecast) : la différenciation d/D est interne au modèle ; inversion de la transformation « %s » (étape 3) pour revenir à l'échelle d'origine.",
-      tr$method %||% "none")
+    detail <- tr_("fc_detail_arima_direct", tr$method %||% "none")
   }
   list(available = TRUE, series = s, dates = dates,
     per_series = stats::setNames(list(list(mean = mean_fc,
@@ -257,7 +270,7 @@ forecast_arima_family <- function(sid, sp, rec, dates) {
       upper = list(`80` = b80$upper, `95` = b95$upper))), s),
     detail_fr = detail,
     warnings_fr = if (length(xr$dropped) > 0)
-      sprintf("%d indicatrice(s) hors fenêtre écartée(s) pour la prévision.", length(xr$dropped)) else character(0),
+      tr_("fc_dropped_dummies", length(xr$dropped)) else character(0),
     note_fr = rec$meta$note_fr %||% "")
 }
 
@@ -290,9 +303,8 @@ forecast_regdummies <- function(sid, sp, rec, dates) {
       mean = to_orig(pr80$fit),
       lower = list(`80` = to_orig(pr80$lwr), `95` = to_orig(pr95$lwr)),
       upper = list(`80` = to_orig(pr80$upr), `95` = to_orig(pr95$upr)))), s),
-    detail_fr = sprintf(
-      "Prévision de la régression MCO (tendance degré %d%s) ; intervalles de PRÉVISION ; inversion de la transformation « %s ».",
-      deg, if ("saison" %in% names(fit$model)) " + saisonnier" else "", tr$method %||% "none"),
+    detail_fr = tr_("fc_detail_regdummies", deg,
+      if ("saison" %in% names(fit$model)) tr_("fc_regdummies_seasonal") else "", tr$method %||% "none"),
     warnings_fr = character(0), note_fr = rec$meta$note_fr %||% "")
 }
 
@@ -310,7 +322,7 @@ forecast_ets_family <- function(sid, sp, rec, dates) {
       mean = to_orig(as.numeric(fc$mean)),
       lower = list(`80` = to_orig(as.numeric(fc$lower[, "80%"])), `95` = to_orig(as.numeric(fc$lower[, "95%"]))),
       upper = list(`80` = to_orig(as.numeric(fc$upper[, "80%"])), `95` = to_orig(as.numeric(fc$upper[, "95%"]))))), s),
-    detail_fr = sprintf("Prévision native du lissage exponentiel (forecast::forecast) ; inversion de la transformation « %s ».", tr$method %||% "none"),
+    detail_fr = tr_("fc_detail_ets", tr$method %||% "none"),
     warnings_fr = character(0), note_fr = rec$meta$note_fr %||% "")
 }
 
@@ -344,8 +356,7 @@ forecast_prophet <- function(sid, sp, rec, dates) {
       mean = to_orig(mean_v),
       lower = list(`80` = to_orig(lo80), `95` = to_orig(lo95)),
       upper = list(`80` = to_orig(up80), `95` = to_orig(up95)))), s),
-    detail_fr = sprintf("Prévision Prophet sur les dates du test ; intervalle à 95 %% natif (simulation a posteriori), 80 %% déduit par mise à l'échelle gaussienne ; inversion de la transformation « %s ».",
-                        tr$method %||% "none"),
+    detail_fr = tr_("fc_detail_prophet", tr$method %||% "none"),
     warnings_fr = character(0), note_fr = rec$meta$note_fr %||% "")
 }
 
@@ -384,10 +395,9 @@ forecast_garch <- function(sid, sp, rec, dates) {
       lower = list(`80` = b80$lower, `95` = b95$lower),
       upper = list(`80` = b80$upper, `95` = b95$upper))), s),
     sigma = sig,
-    detail_fr = sprintf(
-      "Rendements (%s) cumulés depuis la dernière valeur connue, intervalles de NIVEAU par approximation gaussienne cumulative ; inversion de la transformation « %s » (étape 3).",
-      if (is_log) "log-différences" else "différences", tr$method %||% "none"),
-    warnings_fr = "Intervalles de niveau approximatifs (pas de forme close pour la somme de rendements GARCH) ; la volatilité (sigma) est en revanche le résultat natif et exact du modèle.",
+    detail_fr = tr_("fc_detail_garch",
+      if (is_log) tr_("fc_returns_logdiff") else tr_("fc_returns_diff"), tr$method %||% "none"),
+    warnings_fr = tr_("fc_warn_garch_levels"),
     note_fr = rec$meta$note_fr %||% "")
 }
 
@@ -419,7 +429,7 @@ forecast_var <- function(sid, sp, rec, dates, scenario = NULL) {
   per_series <- list()
   for (lev in c(0.80, 0.95)) {
     pr <- tryCatch(stats::predict(fit, n.ahead = h, ci = lev), error = function(e) NULL)
-    if (is.null(pr)) return(list(available = FALSE, message_fr = "La prévision du VAR a échoué."))
+    if (is.null(pr)) return(list(available = FALSE, message_fr = tr_("fc_var_failed")))
     key <- as.character(round(lev * 100))
     for (j in seq_along(series_list)) {
       s <- series_list[j]; m <- pr$fcst[[cn[j]]]
@@ -440,11 +450,11 @@ forecast_var <- function(sid, sp, rec, dates, scenario = NULL) {
   }
   per_series <- .fc_apply_scenario(per_series, scenario, h)
   list(available = TRUE, series = series_list, dates = dates, per_series = per_series,
-    detail_fr = sprintf("Prévision jointe du VAR(%s)%s ; inversion par série (différenciation puis transformation de l'étape 3).",
-      rec$meta$extras$p %||% "?", if (diff_ord > 0) sprintf(", ré-intégration (d=%d)", diff_ord) else ""),
+    detail_fr = tr_("fc_detail_var", rec$meta$extras$p %||% "?",
+      if (diff_ord > 0) tr_("fc_var_reintegration", diff_ord) else ""),
     warnings_fr = c(
-      if (!isTRUE(rec$meta$extras$stable)) "Le VAR estimé est instable (racine ≥ 1) : les prévisions à cet horizon peuvent diverger et sont peu fiables." else NULL,
-      if (!is.null(scenario) && length(scenario) > 0) "Scénario appliqué par substitution simple (les autres équations ne sont pas ré-estimées conditionnellement)." else NULL),
+      if (!isTRUE(rec$meta$extras$stable)) tr_("fc_warn_var_unstable") else NULL,
+      if (!is.null(scenario) && length(scenario) > 0) tr_("fc_warn_scenario") else NULL),
     note_fr = rec$meta$note_fr %||% "")
 }
 
@@ -452,13 +462,13 @@ forecast_vecm <- function(sid, sp, rec, dates, scenario = NULL) {
   jo <- rec$object$ca_jo; r <- as.integer(rec$meta$extras$rank %||% 1L)
   h <- length(dates); series_list <- rec$series
   v2v <- tryCatch(vars::vec2var(jo, r = r), error = function(e) e)
-  if (inherits(v2v, "error")) return(list(available = FALSE, message_fr = sprintf(
-    "La reconstruction VAR du VECM a échoué : %s", conditionMessage(v2v))))
+  if (inherits(v2v, "error")) return(list(available = FALSE,
+    message_fr = tr_("fc_vecm_rebuild_failed", conditionMessage(v2v))))
   cn <- make.names(series_list, unique = TRUE)
   per_series <- list()
   for (lev in c(0.80, 0.95)) {
     pr <- tryCatch(stats::predict(v2v, n.ahead = h, ci = lev), error = function(e) NULL)
-    if (is.null(pr)) return(list(available = FALSE, message_fr = "La prévision du VECM a échoué."))
+    if (is.null(pr)) return(list(available = FALSE, message_fr = tr_("fc_vecm_failed")))
     key <- as.character(round(lev * 100))
     for (j in seq_along(series_list)) {
       s <- series_list[j]; m <- pr$fcst[[cn[j]]]
@@ -473,9 +483,9 @@ forecast_vecm <- function(sid, sp, rec, dates, scenario = NULL) {
   }
   per_series <- .fc_apply_scenario(per_series, scenario, h)
   list(available = TRUE, series = series_list, dates = dates, per_series = per_series,
-    detail_fr = sprintf("VAR de niveau reconstruit du VECM (vars::vec2var, rang r=%d) ; prévision jointe directement au niveau ; inversion de la transformation par série.", r),
+    detail_fr = tr_("fc_detail_vecm", r),
     warnings_fr = if (!is.null(scenario) && length(scenario) > 0)
-      "Scénario appliqué par substitution simple (les autres équations ne sont pas ré-estimées conditionnellement)." else character(0),
+      tr_("fc_warn_scenario") else character(0),
     note_fr = rec$meta$note_fr %||% "")
 }
 
@@ -524,10 +534,10 @@ forecast_ardl <- function(sid, sp, rec, dates, scenario = NULL) {
   tr <- sp$transform[[dep]] %||% list(method = "none")
   list(available = TRUE, series = dep, dates = dates,
     per_series = stats::setNames(list(list(mean = invert_p3_transform(preds_lvl, tr), lower = list(), upper = list())), dep),
-    detail_fr = sprintf("Reconstruction récursive manuelle à partir des coefficients ECM ; régresseur(s) %s ; inversion de la transformation « %s ».",
-      if (!is.null(scenario) && length(scenario) > 0) "fixé(s) par le scénario" else "gelé(s) à la dernière valeur connue",
+    detail_fr = tr_("fc_detail_ardl",
+      if (!is.null(scenario) && length(scenario) > 0) tr_("fc_ardl_reg_scenario") else tr_("fc_ardl_reg_frozen"),
       tr$method %||% "none"),
-    warnings_fr = "Pas d'intervalle de prévision pour ce modèle (forme ECM à retards distribués) : lecture du point central uniquement.",
+    warnings_fr = tr_("fc_warn_ardl_nointerval"),
     note_fr = rec$meta$note_fr %||% "")
 }
 
@@ -546,8 +556,8 @@ forecast_markov <- function(sid, sp, rec, dates) {
   p1 <- as.numeric(trans %*% matrix(p0, ncol = 1))
 
   plan <- .fc_transform_plan(sid, s)
-  if (is.null(plan)) return(list(available = FALSE, message_fr = sprintf(
-    "Le plan de mise en stationnarité de « %s » est introuvable : repassez par la Stationnarisation.", sp_label(sp, s))))
+  if (is.null(plan)) return(list(available = FALSE,
+    message_fr = tr_("fc_plan_missing", sp_label(sp, s))))
   tr <- sp$transform[[s]] %||% list(method = "none")
 
   y_seed <- as.numeric(rec$meta$observed)
@@ -576,7 +586,7 @@ forecast_markov <- function(sid, sp, rec, dates) {
     per_series = stats::setNames(list(list(mean = mean_fc,
       lower = list(`80` = b80$lower, `95` = b95$lower),
       upper = list(`80` = b80$upper, `95` = b95$upper))), s),
-    detail_fr = sprintf("Simulation markovienne (%d trajectoires, %d régimes, matrice de transition estimée), ré-intégration/dé-tendance et inversion de la transformation « %s ».", n_sims, k, tr$method %||% "none"),
+    detail_fr = tr_("fc_detail_markov", n_sims, k, tr$method %||% "none"),
     warnings_fr = character(0), note_fr = rec$meta$note_fr %||% "")
 }
 
@@ -591,13 +601,13 @@ forecast_statespace <- function(sid, sp, rec, dates) {
   pr80 <- tryCatch(as.data.frame(stats::predict(obj$fit$model, n.ahead = h, interval = "prediction", level = 0.80)), error = function(e) e)
   pr95 <- tryCatch(as.data.frame(stats::predict(obj$fit$model, n.ahead = h, interval = "prediction", level = 0.95)), error = function(e) e)
   if (inherits(pr80, "error") || inherits(pr95, "error"))
-    return(list(available = FALSE, message_fr = "La prévision du modèle espace-état a échoué (KFAS)."))
+    return(list(available = FALSE, message_fr = tr_("fc_statespace_failed")))
   list(available = TRUE, series = s, dates = dates,
     per_series = stats::setNames(list(list(
       mean = to_orig(pr80$fit),
       lower = list(`80` = to_orig(pr80$lwr), `95` = to_orig(pr95$lwr)),
       upper = list(`80` = to_orig(pr80$upr), `95` = to_orig(pr95$upr)))), s),
-    detail_fr = sprintf("Prévision par filtre de Kalman (KFAS::predict, les composantes niveau/tendance/saison sont prolongées nativement) ; inversion de la transformation « %s ».", tr$method %||% "none"),
+    detail_fr = tr_("fc_detail_statespace", tr$method %||% "none"),
     warnings_fr = character(0), note_fr = rec$meta$note_fr %||% "")
 }
 
@@ -675,11 +685,10 @@ forecast_ml <- function(sid, sp, rec, dates) {
       mean = to_orig(preds),
       lower = list(`80` = to_orig(preds - z80 * sd_h), `95` = to_orig(preds - z95 * sd_h)),
       upper = list(`80` = to_orig(preds + z80 * sd_h), `95` = to_orig(preds + z95 * sd_h)))), s),
-    detail_fr = sprintf(
-      "Prévision récursive (ré-utilise la ligne de features de l'étape 6) sur %d pas ; intervalles empiriques (écart-type des erreurs de la validation glissante par horizon%s) ; inversion de la transformation « %s ».",
-      h, if (h_cv > 0 && h > h_cv) sprintf(", extrapolés au-delà de h=%d", h_cv) else "", tr$method %||% "none"),
-    warnings_fr = if (h_cv == 0) "Aucune validation glissante disponible pour ce run : intervalles non calculables." else character(0),
-    note_fr = "Prévision Machine Learning : intervalles empiriques (pas de formule analytique native), à interpréter avec prudence.")
+    detail_fr = tr_("fc_detail_ml", h,
+      if (h_cv > 0 && h > h_cv) tr_("fc_ml_extrapolated", h_cv) else "", tr$method %||% "none"),
+    warnings_fr = if (h_cv == 0) tr_("fc_warn_ml_nocv") else character(0),
+    note_fr = tr_("fc_note_ml"))
 }
 
 # ==============================================================================
@@ -693,7 +702,7 @@ forecast_dispatch <- function(sid, sp, rec, dates, scenario = NULL) {
   model_id <- rec$model_id
   tryCatch({
     if (identical(model_id, "moyenne_mobile")) {
-      list(available = FALSE, message_fr = "La moyenne mobile est un lissage descriptif (repère de tendance-cycle) : elle n'a pas de mécanisme prédictif. Choisissez un autre modèle pour la prévision.")
+      list(available = FALSE, message_fr = tr_("fc_moving_average_no_forecast"))
     } else if (identical(rec$meta$module, "ml")) {
       forecast_ml(sid, sp, rec, dates)
     } else if (identical(model_id, "var")) {
@@ -720,12 +729,10 @@ forecast_dispatch <- function(sid, sp, rec, dates, scenario = NULL) {
       # Même principe qu'à l'estimation : un modèle sans procédure de prévision
       # dédiée ne doit PAS être prévu par la famille ARIMA « au cas où ». Le
       # classement de l'étape 7 s'en trouverait faussé sans que rien ne le signale.
-      list(available = FALSE, message_fr = sprintf(
-        "Aucune procédure de prévision n'est associée à « %s » sur ce serveur : ce modèle ne peut pas entrer dans la comparaison.",
-        rec$meta$label_fr %||% model_id))
+      list(available = FALSE, message_fr = tr_("fc_no_procedure", fc_run_label(rec)))
     }
-  }, error = function(e) list(available = FALSE, message_fr = sprintf(
-    "La prévision a échoué pour ce modèle : %s", conditionMessage(e))))
+  }, error = function(e) list(available = FALSE,
+    message_fr = tr_("fc_dispatch_failed", conditionMessage(e))))
 }
 
 # ==============================================================================
@@ -740,16 +747,16 @@ forecast_baseline <- function(sid, series1, dates, period, kind = c("naive", "sn
   train_tail <- full_v[seq_len(n_train)]
   if (kind == "naive") {
     mean_fc <- rep(utils::tail(train_tail, 1), h)
-    label <- "Naïve (dernière valeur observée)"
+    label <- tr_("fc_baseline_naive")
   } else {
     p <- max(1L, as.integer(period))
     season_tail <- utils::tail(train_tail, p)
     mean_fc <- vapply(seq_len(h), function(j) season_tail[((j - 1) %% p) + 1], numeric(1))
-    label <- "Naïve saisonnière"
+    label <- tr_("fc_baseline_snaive")
   }
   list(available = TRUE, series = series1, dates = dates, label_fr = label,
     per_series = stats::setNames(list(list(mean = mean_fc, lower = list(), upper = list())), series1),
-    detail_fr = "Repère : calculé directement sur l'échelle d'origine (rien à inverser).",
+    detail_fr = tr_("fc_baseline_detail"),
     warnings_fr = character(0), note_fr = "")
 }
 
@@ -792,11 +799,11 @@ fc_dm_testcard <- function(label_a, label_b, err_a, err_b, h_ahead = 1L) {
   if (is.null(dm) || !is.finite(dm$p.value)) return(NULL)
   reject <- dm$p.value < 0.05
   verdict <- if (reject)
-    sprintf("Les précisions de « %s » et « %s » diffèrent significativement (p = %s).", label_a, label_b, formatC(dm$p.value, digits = 3, format = "g"))
-  else sprintf("Aucune différence significative de précision entre « %s » et « %s » (p = %s) : l'écart de RMSE observé peut être du bruit d'échantillonnage.", label_a, label_b, formatC(dm$p.value, digits = 3, format = "g"))
-  .tc("diebold_mariano", sprintf("Diebold-Mariano : %s vs %s", label_a, label_b),
-      "Les deux modèles ont la même précision de prévision espérée (perte quadratique égale).",
-      "Les précisions diffèrent.",
+    tr_("fc_dm_reject", label_a, label_b, formatC(dm$p.value, digits = 3, format = "g"))
+  else tr_("fc_dm_no_reject", label_a, label_b, formatC(dm$p.value, digits = 3, format = "g"))
+  .tc("diebold_mariano", tr_("fc_dm_name", label_a, label_b),
+      tr_("fc_dm_h0"),
+      tr_("fc_dm_h1"),
       stat = unname(dm$statistic), pvalue = unname(dm$p.value), reject = reject,
       stat_label = "DM", message_fr = verdict)
 }
@@ -892,10 +899,10 @@ fc_future_svgs <- function(cd, mode = "light", w = 9, h = 4) {
 # ==============================================================================
 
 forecast_improve_hints <- function(ranking_rows, metric = "rmse") {
-  if (length(ranking_rows) == 0) return(list(headline_fr = "Aucun modèle évalué à comparer.", hints_fr = list()))
+  if (length(ranking_rows) == 0) return(list(headline_fr = tr_("fc_hints_none"), hints_fr = list()))
   non_baseline <- Filter(function(r) !isTRUE(r$is_baseline), ranking_rows)
   baselines <- Filter(function(r) isTRUE(r$is_baseline), ranking_rows)
-  if (length(non_baseline) == 0) return(list(headline_fr = "Seules les références naïves sont disponibles.", hints_fr = list()))
+  if (length(non_baseline) == 0) return(list(headline_fr = tr_("fc_hints_baselines_only"), hints_fr = list()))
   best <- non_baseline[[1]]
   best_val <- best$metrics[[metric]] %||% NA_real_
   best_baseline_val <- if (length(baselines) > 0)
@@ -903,18 +910,17 @@ forecast_improve_hints <- function(ranking_rows, metric = "rmse") {
 
   hints <- character(0)
   if (is.finite(best_val) && best_val >= best_baseline_val) {
-    hints <- c(hints, "Aucun modèle ne bat la meilleure référence naïve : la série est proche d'une marche aléatoire à cet horizon : sa prévisibilité est intrinsèquement faible. Ce n'est pas un échec de modélisation, mais une information honnête sur la série elle-même.")
+    hints <- c(hints, tr_("fc_hint_no_beat_naive"))
   } else {
     econ_rows <- Filter(function(r) !identical(r$module, "ml") && !isTRUE(r$is_baseline), ranking_rows)
     ml_rows <- Filter(function(r) identical(r$module, "ml"), ranking_rows)
     if (identical(best$module, "ml") && length(econ_rows) > 0) {
-      hints <- c(hints, "Le Machine Learning devance l'économétrie ici : vérifiez la spécification de la saisonnalité (ordres P/Q), envisagez davantage de retards, des non-linéarités (Markov-Switching) ou des variables explicatives (xreg) côté économétrique avant de conclure trop vite à sa supériorité.")
+      hints <- c(hints, tr_("fc_hint_ml_ahead"))
     } else if (!identical(best$module, "ml") && length(ml_rows) > 0) {
-      hints <- c(hints, "L'économétrie devance le Machine Learning ici : cohérent avec un échantillon court, car les modèles ML ont besoin de plus de données pour exploiter leur flexibilité sans sur-ajuster.")
+      hints <- c(hints, tr_("fc_hint_econ_ahead"))
     }
   }
-  list(headline_fr = sprintf("Meilleur modèle : %s (%s = %s).",
+  list(headline_fr = tr_("fc_hints_headline",
       best$label_fr %||% best$model_id, toupper(metric), formatC(best_val, digits = 4, format = "g")),
-    hints_fr = as.list(if (length(hints) == 0)
-      "Le classement ne suggère pas d'ajustement particulier : les résultats sont cohérents avec les hypothèses des modèles en tête." else hints))
+    hints_fr = as.list(if (length(hints) == 0) tr_("fc_hint_nothing_to_adjust") else hints))
 }

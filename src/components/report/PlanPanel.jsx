@@ -9,6 +9,7 @@
    pas été menée » est plus honnête qu'un rapport où elle a discrètement disparu.
    ========================================================================== */
 
+import { useTranslation } from 'react-i18next'
 import { FileText } from 'lucide-react'
 import { Card, CardHeader, CardBody, Badge, Input, Label } from '../shared/ui.jsx'
 import InfoPopover from '../shared/InfoPopover.jsx'
@@ -28,6 +29,7 @@ export default function PlanPanel({
   onAuthorChange,
   disabled = false,
 }) {
+  const { t } = useTranslation('report')
   const nIncluded = sections.filter((s) => included[s.id]).length
 
   return (
@@ -45,7 +47,7 @@ export default function PlanPanel({
         >
           <span className="inline-flex items-center gap-2">
             <FileText size={14} strokeWidth={1.9} className="text-accent" />
-            Plan du rapport
+            {t('plan.title')}
           </span>
         </CardHeader>
         {/* Liste posée directement dans la Card, sans CardBody : ses rangées
@@ -83,30 +85,30 @@ export default function PlanPanel({
 
       <Card>
         <CardHeader>
-          <span className="inline-flex items-center gap-2">En-tête du document</span>
+          <span className="inline-flex items-center gap-2">{t('plan.headerTitle')}</span>
         </CardHeader>
         <CardBody className="space-y-4">
           <div>
-            <Label htmlFor="rep-title" hint="Laissez vide pour un titre construit à partir du jeu de données">
-              Titre
+            <Label htmlFor="rep-title" hint={t('plan.titleHint')}>
+              {t('plan.titleLabel')}
             </Label>
             <Input
               id="rep-title"
               value={title}
               disabled={disabled}
-              placeholder="Analyse de série temporelle"
+              placeholder={t('plan.titlePlaceholder')}
               onChange={(e) => onTitleChange(e.target.value)}
             />
           </div>
           <div>
-            <Label htmlFor="rep-author" hint="Figure sous le titre ; facultatif">
-              Auteur
+            <Label htmlFor="rep-author" hint={t('plan.authorHint')}>
+              {t('plan.authorLabel')}
             </Label>
             <Input
               id="rep-author"
               value={author}
               disabled={disabled}
-              placeholder="Votre nom"
+              placeholder={t('plan.authorPlaceholder')}
               onChange={(e) => onAuthorChange(e.target.value)}
             />
           </div>

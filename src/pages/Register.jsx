@@ -4,6 +4,7 @@
 
 import { useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
+import { useTranslation } from 'react-i18next'
 import { UserPlus } from 'lucide-react'
 import { useSession } from '../context/SessionContext.jsx'
 import AuthShell from '../components/shared/AuthShell.jsx'
@@ -12,6 +13,7 @@ import { Button, Input, Label, Alert } from '../components/shared/ui.jsx'
 export default function Register() {
   const { register } = useSession()
   const navigate = useNavigate()
+  const { t } = useTranslation('auth')
 
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
@@ -24,11 +26,11 @@ export default function Register() {
     setError(null)
 
     if (password.length < 8) {
-      setError('Le mot de passe doit contenir au moins 8 caractères.')
+      setError(t('register.passwordTooShort'))
       return
     }
     if (password !== confirm) {
-      setError('Les deux mots de passe ne correspondent pas.')
+      setError(t('register.passwordMismatch'))
       return
     }
 
@@ -37,7 +39,7 @@ export default function Register() {
       await register(email.trim(), password)
       navigate('/import', { replace: true })
     } catch (err) {
-      setError(err?.message || 'Inscription impossible pour le moment.')
+      setError(err?.message || t('register.genericError'))
     } finally {
       setLoading(false)
     }
@@ -45,14 +47,14 @@ export default function Register() {
 
   return (
     <AuthShell
-      title="Créer un compte"
-      subtitle="Un compte léger pour suivre vos analyses et affiner les recommandations."
+      title={t('register.title')}
+      subtitle={t('register.subtitle')}
     >
       <form onSubmit={handleSubmit} className="space-y-4">
         {error && <Alert tone="danger">{error}</Alert>}
 
         <div>
-          <Label htmlFor="email">Adresse e-mail</Label>
+          <Label htmlFor="email">{t('register.email')}</Label>
           <Input
             id="email"
             type="email"
@@ -60,13 +62,13 @@ export default function Register() {
             required
             value={email}
             onChange={(e) => setEmail(e.target.value)}
-            placeholder="vous@exemple.org"
+            placeholder={t('register.emailPlaceholder')}
           />
         </div>
 
         <div>
-          <Label htmlFor="password" hint="Au moins 8 caractères.">
-            Mot de passe
+          <Label htmlFor="password" hint={t('register.passwordHint')}>
+            {t('register.password')}
           </Label>
           <Input
             id="password"
@@ -80,7 +82,7 @@ export default function Register() {
         </div>
 
         <div>
-          <Label htmlFor="confirm">Confirmer le mot de passe</Label>
+          <Label htmlFor="confirm">{t('register.confirmPassword')}</Label>
           <Input
             id="confirm"
             type="password"
@@ -93,14 +95,14 @@ export default function Register() {
         </div>
 
         <Button type="submit" size="lg" icon={UserPlus} loading={loading} className="w-full">
-          Créer mon compte
+          {t('register.submit')}
         </Button>
       </form>
 
       <p className="mt-6 text-center text-[13px] text-muted">
-        Déjà inscrit ?{' '}
+        {t('register.alreadyRegistered')}{' '}
         <Link to="/login" className="text-accent font-medium hover:underline">
-          Se connecter
+          {t('register.login')}
         </Link>
       </p>
     </AuthShell>

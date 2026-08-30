@@ -69,17 +69,16 @@ function(req, res) {
   svg <- gg_render(plot_calendar_frieze(fr, mode), w, h, mode = mode)
 
   verdict_fr <- if (diag$clean)
-    "Calendrier régulier : aucun doublon, aucun trou, aucune date hors grille. Rien à corriger."
+    tr_("prep_r_cal_clean")
   else {
     parts <- character(0)
     if (diag$duplicates$n > 0)
-      parts <- c(parts, sprintf("%d date(s) en double", diag$duplicates$n))
+      parts <- c(parts, tr_("prep_act_duplicates", diag$duplicates$n))
     if (diag$gaps$n_dates > 0)
-      parts <- c(parts, sprintf("%d période(s) manquante(s) sur %d plage(s)",
-                                diag$gaps$n_dates, diag$gaps$n_ranges))
+      parts <- c(parts, tr_("prep_r_cal_gaps", diag$gaps$n_dates, diag$gaps$n_ranges))
     if (isTRUE(diag$irregular$is_irregular))
-      parts <- c(parts, sprintf("%d date(s) hors du pas régulier", diag$irregular$n))
-    paste0("Anomalies de calendrier détectées : ", paste(parts, collapse = " · "), ".")
+      parts <- c(parts, tr_("prep_r_cal_off_grid", diag$irregular$n))
+    tr_("prep_r_cal_anomalies", paste(parts, collapse = " · "))
   }
 
   clean_for_json(list(
@@ -106,7 +105,7 @@ function(req, res) {
   type <- as.character(action$type %||% "")[1]
   if (!(type %in% c("duplicates", "gaps", "aggregate", "none"))) {
     res$status <- 400
-    return(list(error = TRUE, message_fr = "Action de calendrier inconnue."))
+    return(list(error = TRUE, message_fr = tr_("prep_r_cal_unknown_action")))
   }
 
   detail_fr <- ""; log_detail <- list(type = type)
@@ -115,9 +114,8 @@ function(req, res) {
     if (!(keep %in% c("first", "last", "mean"))) keep <- "mean"
     r <- calendar_apply_duplicates(pw, keep)
     pw <- r$pw
-    keep_fr <- c(first = "première valeur", last = "dernière valeur", mean = "moyenne")[[keep]]
-    detail_fr <- sprintf("%d groupe(s) de doublons fusionné(s) (%s) ; %d ligne(s) supprimée(s).",
-                         r$n_groups, keep_fr, r$n_removed)
+    keep_fr <- tr_(paste0("prep_r_keep_", keep))
+    detail_fr <- tr_("prep_r_dup_merged", r$n_groups, keep_fr, r$n_removed)
     log_detail <- list(type = "calendar_fix", subtype = "duplicates", keep = keep,
                        n_groups = r$n_groups, n_removed = r$n_removed)
   } else if (type == "gaps") {
@@ -127,8 +125,7 @@ function(req, res) {
       return(list(error = TRUE, message_fr = r$error))
     }
     pw <- r$pw
-    detail_fr <- sprintf("%d période(s) manquante(s) insérée(s) dans le calendrier (valeurs à imputer au volet suivant).",
-                         r$n_inserted)
+    detail_fr <- tr_("prep_r_gaps_inserted", r$n_inserted)
     log_detail <- list(type = "calendar_fix", subtype = "gaps", n_inserted = r$n_inserted)
   } else if (type == "aggregate") {
     target <- as.character(action$target_freq %||% "")[1]
@@ -139,14 +136,13 @@ function(req, res) {
       return(list(error = TRUE, message_fr = r$error))
     }
     pw <- r$pw
-    how_fr <- if (r$how == "sum") "somme (série de flux)" else "moyenne (série de stock)"
-    detail_fr <- sprintf("Agrégation vers la fréquence %s par %s : %d observations regroupées en %d.",
-                         unname(FREQ_LABELS_FR[target]) %||% target, how_fr, r$n_before, r$n_after)
+    how_fr <- if (r$how == "sum") tr_("prep_r_agg_sum") else tr_("prep_r_agg_mean")
+    detail_fr <- tr_("prep_r_agg_done", freq_label(target), how_fr, r$n_before, r$n_after)
     log_detail <- list(type = "calendar_fix", subtype = "aggregate",
                        target_freq = target, how = r$how,
                        n_before = r$n_before, n_after = r$n_after)
   } else {
-    detail_fr <- "Décision explicite : le calendrier est conservé tel quel (aucune correction)."
+    detail_fr <- tr_("prep_r_cal_none")
     log_detail <- list(type = "calendar_fix", subtype = "none")
   }
 
@@ -155,7 +151,7 @@ function(req, res) {
 
   ctx_append(sid, "transformations",
              c(log_detail, list(series = s, at = format(Sys.time(), "%Y-%m-%dT%H:%M:%S"))))
-  ctx_log_decision(sid, "prepare", paste0("Structure temporelle : ", detail_fr))
+  ctx_log_decision(sid, "prepare", tr_("prep_r_log_structure", detail_fr))
 
   diag <- calendar_diagnose(pw, s)
   fr <- calendar_frieze_frame(pw, s)
@@ -200,10 +196,9 @@ function(req, res) {
   svg <- gg_render(plot_missing_highlight(df, d$ranges, mode), w, h, mode = mode)
 
   verdict_fr <- if (d$complete)
-    "Série complète : aucune valeur manquante."
+    tr_("prep_r_missing_none")
   else
-    sprintf("%d valeur(s) manquante(s) sur %d (%.1f %%), réparties en %d plage(s). Une imputation est nécessaire avant la transformation.",
-            d$n_missing, d$n, d$pct, d$n_ranges)
+    tr_("prep_r_missing_count", d$n_missing, d$n, d$pct, d$n_ranges)
 
   clean_for_json(list(
     series = s, label = pw_label(pw, s),
@@ -260,8 +255,7 @@ function(req, res) {
       n_dates_shown = min(50L, length(imp_dates)),
       at = format(Sys.time(), "%Y-%m-%dT%H:%M:%S")))
     ctx_log_decision(sid, "prepare",
-      sprintf("Valeurs manquantes (série « %s ») : %d point(s) imputé(s) par %s.",
-              pw_label(pw, s), imp$n_imputed, imp$method_fr))
+      tr_("prep_r_log_imputed", pw_label(pw, s), imp$n_imputed, imp$method_fr))
   }
 
   df <- data.frame(date = pw$dates, value = pw_vector(pw, s),
@@ -273,11 +267,9 @@ function(req, res) {
   verdict_fr <- if (isTRUE(imp$no_missing))
     imp$message_fr
   else if (imp$n_remaining == 0L)
-    sprintf("%d valeur(s) imputée(s) par %s. La série est maintenant complète : vous pouvez passer à la transformation.",
-            imp$n_imputed, imp$method_fr)
+    tr_("prep_r_imputed_complete", imp$n_imputed, imp$method_fr)
   else
-    sprintf("%d valeur(s) imputée(s) par %s, mais %d valeur(s) restent manquantes (souvent en début ou fin de série). Complétez-les avant de poursuivre.",
-            imp$n_imputed, imp$method_fr, imp$n_remaining)
+    tr_("prep_r_imputed_partial", imp$n_imputed, imp$method_fr, imp$n_remaining)
 
   clean_for_json(list(
     available = TRUE, ok = TRUE, series = s, label = pw_label(pw, s),
@@ -322,7 +314,7 @@ function(req, res) {
   clean_for_json(list(
     series = s, label = pw_label(pw, s),
     recommendation = list(method = rec$method, lambda = rec$lambda,
-                          method_fr = unname(TRANSFORM_METHOD_FR[rec$method]) %||% rec$method,
+                          method_fr = transform_method_label(rec$method),
                           justification_fr = rec$justification_fr),
     exploration_method = d$prev_method %||% NA_character_,
     changed_since_exploration = isTRUE(d$changed), warning_fr = d$warning_fr %||% NA_character_,
@@ -349,7 +341,7 @@ function(req, res) {
   if (isTRUE(body$replot)) {
     df <- transform_plot_df(pw, s)
     if (is.null(df)) return(clean_for_json(list(ok = FALSE, replot = TRUE,
-      message_fr = "Rien à redessiner : aucune transformation n'a encore été appliquée.")))
+      message_fr = tr_("prep_r_tf_nothing_to_replot"))))
     return(clean_for_json(list(ok = TRUE, replot = TRUE, series = s,
       svg_before = gg_render(plot_transform_panel(df, 1L, mode), w, h, mode = mode),
       svg_after  = gg_render(plot_transform_panel(df, 2L, mode), w, h, mode = mode),
@@ -378,7 +370,7 @@ function(req, res) {
     lambda = r$lambda, shift = r$shift, label_fr = label_fr,
     at = format(Sys.time(), "%Y-%m-%dT%H:%M:%S")))
   ctx_log_decision(sid, "prepare",
-    sprintf("Transformation (série « %s ») : %s appliquée.", pw_label(pw, s), label_fr))
+    tr_("prep_r_log_transform", pw_label(pw, s), label_fr))
 
   # Même constructeur que le redessin : ce qui est tracé ici et ce qui sera
   # retracé plus tard à une autre largeur ne peuvent pas diverger. Deux dessins
@@ -388,10 +380,10 @@ function(req, res) {
   svg_after  <- gg_render(plot_transform_panel(tdf, 2L, mode), w, h, mode = mode)
 
   verdict_fr <- if (r$method == "none")
-    "Aucune transformation appliquée : la série reste à son échelle d'origine."
+    tr_("prep_r_tf_none_applied")
   else
-    sprintf("%s appliquée. Les volets suivants (atypiques, ruptures) travailleront sur cette échelle ; l'inversion sera automatique au moment des prévisions.",
-            paste0(toupper(substring(label_fr, 1, 1)), substring(label_fr, 2)))
+    tr_("prep_r_tf_applied",
+        paste0(toupper(substring(label_fr, 1, 1)), substring(label_fr, 2)))
 
   clean_for_json(list(
     ok = TRUE, series = s, label = pw_label(pw, s),
@@ -421,7 +413,7 @@ function(req, res) {
   if (isTRUE(body$replot)) {
     cache <- store_get(sid, paste0("prepare_tso::", s))
     if (is.null(cache)) return(clean_for_json(list(ok = FALSE, replot = TRUE,
-      message_fr = "Rien à redessiner : aucune détection en mémoire.")))
+      message_fr = tr_("prep_r_out_nothing_to_replot_detect"))))
     df <- data.frame(date = pw$dates, value = pw_vector(pw, s), stringsAsFactors = FALSE)
     return(clean_for_json(list(ok = TRUE, replot = TRUE, series = s,
       svg = gg_render(plot_outliers(df, cache$outliers, mode), w, h, mode = mode),
@@ -447,12 +439,7 @@ function(req, res) {
       available = TRUE, ok = FALSE, series = s, label = pw_label(pw, s),
       status = "failed", n = 0L, outliers = list(),
       message_fr = det$message_fr,
-      recovery_fr = paste0(
-        "La détection n'a pas abouti : le modèle ARIMA sur lequel elle s'appuie ",
-        "n'a pas pu être estimé sur cette série. Vous pouvez poursuivre en ",
-        "déclarant explicitement qu'aucun point atypique ne sera traité ; ",
-        "l'analyse le mentionnera, plutôt que de laisser croire qu'il n'y en avait ",
-        "aucun."))))
+      recovery_fr = tr_("prep_r_out_recovery"))))
   }
 
   # Cache de détection (pour le traitement, sans recalcul de tso).
@@ -474,13 +461,11 @@ function(req, res) {
   svg <- gg_render(plot_outliers(df, det$outliers, mode), w, h, mode = mode)
 
   ls_bridge_fr <- if (length(ls_list) > 0)
-    sprintf("%d changement(s) de niveau (LS) détecté(s) : proposé(s) automatiquement comme candidat(s) de rupture au volet suivant.",
-            length(ls_list)) else NULL
+    tr_("prep_r_out_ls_bridge", length(ls_list)) else NULL
   verdict_fr <- if (det$n == 0)
-    sprintf("Aucun point atypique détecté au seuil retenu (modèle %s).", det$arima_order_fr %||% "ARIMA")
+    tr_("prep_r_out_none_found", det$arima_order_fr %||% "ARIMA")
   else
-    sprintf("%d point(s) atypique(s) détecté(s) par la méthode conjointe ARIMA + effets (modèle %s, seuil %.2g).",
-            det$n, det$arima_order_fr %||% "ARIMA", det$cval)
+    tr_("prep_r_out_found", det$n, det$arima_order_fr %||% "ARIMA", det$cval)
 
   clean_for_json(list(
     series = s, label = pw_label(pw, s),
@@ -507,7 +492,7 @@ function(req, res) {
   if (isTRUE(body$replot)) {
     done <- store_get(sid, paste0("prepare_treated::", s))
     if (is.null(done)) return(clean_for_json(list(ok = FALSE, replot = TRUE,
-      message_fr = "Rien à redessiner : aucun traitement en mémoire.")))
+      message_fr = tr_("prep_r_out_nothing_to_replot_treat"))))
     df <- data.frame(date = pw$dates, value = pw_vector(pw, s), stringsAsFactors = FALSE)
     return(clean_for_json(list(ok = TRUE, replot = TRUE, series = s,
       svg = gg_render(plot_outliers(df, done$sel, mode), w, h, mode = mode),
@@ -524,23 +509,23 @@ function(req, res) {
   if (identical(action, "aucune_action")) {
     prev <- (pw$status$outliers %||% list())[[s]]
     motif <- if (identical(prev, "failed"))
-      "la détection n'ayant pas abouti sur cette série" else "décision explicite"
+      tr_("prep_r_out_motive_failed") else tr_("prep_r_out_motive_explicit")
     st <- pw$status$outliers %||% list(); st[[s]] <- "treated"; pw$status$outliers <- st
     prepare_work_set(sid, pw)
     store_set(sid, paste0("prepare_treated::", s), list(sel = list()))
     ctx_log_decision(sid, "prepare",
-      sprintf("Atypiques (série « %s ») : aucun point traité (%s).", pw_label(pw, s), motif))
+      tr_("prep_r_log_out_none", pw_label(pw, s), motif))
     return(clean_for_json(list(
       ok = TRUE, series = s, label = pw_label(pw, s),
       action = "aucune_action", n_treated = 0L, status = "treated",
-      treatment_fr = "non traité(s)",
-      verdict_fr = sprintf("Aucun point atypique traité (%s).", motif))))
+      treatment_fr = tr_("prep_r_out_untreated"),
+      verdict_fr = tr_("prep_r_out_verdict_none", motif))))
   }
 
   cache <- store_get(sid, paste0("prepare_tso::", s))
   if (is.null(cache)) {
     res$status <- 400
-    return(list(error = TRUE, message_fr = "Relancez la détection des atypiques avant de les traiter."))
+    return(list(error = TRUE, message_fr = tr_("prep_r_out_rerun_detect")))
   }
   ids <- body$ids %||% integer(0)
 
@@ -569,8 +554,7 @@ function(req, res) {
       at = format(Sys.time(), "%Y-%m-%dT%H:%M:%S")))
   }
   ctx_log_decision(sid, "prepare",
-    sprintf("Atypiques (série « %s ») : %d point(s) %s.",
-            pw_label(pw, s), length(r$sel), r$treatment_fr))
+    tr_("prep_r_log_out_treated", pw_label(pw, s), length(r$sel), r$treatment_fr))
 
   df <- data.frame(date = pw$dates, value = pw_vector(pw, s), stringsAsFactors = FALSE)
   svg <- gg_render(plot_outliers(df, r$sel, mode), w, h, mode = mode)
@@ -579,7 +563,7 @@ function(req, res) {
     ok = TRUE, series = s, label = pw_label(pw, s),
     action = r$action, treatment_fr = r$treatment_fr, n_treated = length(r$sel),
     status = "treated",
-    verdict_fr = sprintf("%d point(s) atypique(s) %s.", length(r$sel), r$treatment_fr),
+    verdict_fr = tr_("prep_r_out_verdict_treated", length(r$sel), r$treatment_fr),
     svg = svg, width = w, height = h))
 }
 
@@ -597,7 +581,7 @@ function(req, res) {
   cand <- pw$break_candidates[[s]] %||% list()
   clean_for_json(list(series = s, label = pw_label(pw, s),
                       candidates = cand, n = length(cand),
-                      note_fr = "Chaque changement de niveau (LS) détecté au volet précédent est proposé comme candidat de rupture."))
+                      note_fr = tr_("prep_r_brk_candidates_note")))
 }
 
 #* Test de Chow à une date connue (par défaut un candidat LS). H0 : pas de rupture.
@@ -615,7 +599,7 @@ function(req, res) {
   }
   if (is.null(bd)) {
     res$status <- 400
-    return(list(error = TRUE, message_fr = "Indiquez une date de rupture à tester (aucun candidat disponible)."))
+    return(list(error = TRUE, message_fr = tr_("prep_r_brk_need_date")))
   }
   r <- break_chow(pw, s, bd, spec)
   if (!isTRUE(r$ok)) { res$status <- 400; return(list(error = TRUE, message_fr = r$message_fr)) }
@@ -623,8 +607,8 @@ function(req, res) {
     series = s, label = pw_label(pw, s), test = "chow", spec = spec,
     break_date = r$break_date, statistic = r$statistic, p_value = r$p_value,
     reject = r$reject, verdict_fr = r$verdict_fr,
-    h0_fr = "Aucune rupture des coefficients à cette date.",
-    h1_fr = "Les coefficients diffèrent avant et après cette date."))
+    h0_fr = tr_("prep_r_brk_chow_h0"),
+    h1_fr = tr_("prep_r_brk_chow_h1")))
 }
 
 #* Test sup-F / Quandt-Andrews (date inconnue) : F à chaque date, seuil d'Andrews.
@@ -646,7 +630,7 @@ function(req, res) {
   if (isTRUE(body$replot)) {
     cache <- store_get(sid, paste0("prepare_supf::", s))
     if (is.null(cache)) return(clean_for_json(list(ok = FALSE, replot = TRUE,
-      message_fr = "Rien à redessiner : aucun test sup-F en mémoire.")))
+      message_fr = tr_("prep_r_brk_nothing_to_replot_supf"))))
     sv <- break_supf_svgs(pw, s, cache$r, cache$spec, mode, w, h)
     return(clean_for_json(list(ok = TRUE, replot = TRUE, series = s,
       svg = sv$svg, svg_segments = sv$svg_segments, width = w, height = h)))
@@ -660,8 +644,8 @@ function(req, res) {
     series = s, label = pw_label(pw, s), test = "supF", spec = spec, trim = r$trim,
     statistic = r$statistic, p_value = r$p_value, threshold = r$threshold,
     break_date = r$break_date, reject = r$reject, verdict_fr = r$verdict_fr,
-    h0_fr = "Aucune rupture sur l'ensemble de la période testée.",
-    h1_fr = "Il existe une rupture à une date (inconnue) de la période.",
+    h0_fr = tr_("prep_r_brk_supf_h0"),
+    h1_fr = tr_("prep_r_brk_supf_h1"),
     svg = sv$svg, svg_segments = sv$svg_segments, width = w, height = h))
 }
 
@@ -681,7 +665,7 @@ function(req, res) {
   if (isTRUE(body$replot)) {
     cache <- store_get(sid, paste0("prepare_bp::", s))
     if (is.null(cache)) return(clean_for_json(list(ok = FALSE, replot = TRUE,
-      message_fr = "Rien à redessiner : aucune procédure de Bai-Perron en mémoire.")))
+      message_fr = tr_("prep_r_brk_nothing_to_replot_bp"))))
     sv <- break_bp_svgs(pw, s, cache$r, cache$spec, mode, w, h, h2)
     return(clean_for_json(list(ok = TRUE, replot = TRUE, series = s,
       svg_bic = sv$svg_bic, svg_segments = sv$svg_segments, width = w, height = h)))
@@ -720,13 +704,13 @@ function(req, res) {
   action <- as.character(body$action %||% "")[1]
   if (!(action %in% c("conserver_candidat", "ecarter", "aucune_action"))) {
     res$status <- 400
-    return(list(error = TRUE, message_fr = "Décision de rupture inconnue."))
+    return(list(error = TRUE, message_fr = tr_("prep_r_brk_unknown_decision")))
   }
   kind <- as.character(body$kind %||% "level")[1]
   dates <- as.character(body$break_dates %||% character(0))
   if (action != "aucune_action" && length(dates) == 0) {
     res$status <- 400
-    return(list(error = TRUE, message_fr = "Sélectionnez au moins une date de rupture."))
+    return(list(error = TRUE, message_fr = tr_("prep_r_brk_select_date")))
   }
 
   cand <- pw$break_candidates[[s]] %||% list()
@@ -762,15 +746,15 @@ function(req, res) {
       at = format(Sys.time(), "%Y-%m-%dT%H:%M:%S")))
   }
   decision_fr <- switch(action,
-    conserver_candidat = sprintf("%d rupture(s) conservée(s) comme candidate(s) (indicatrices de %s créées) ; verdict en attente de la Stationnarisation.",
-                                 length(dates), if (kind == "trend") "tendance" else "niveau"),
-    ecarter = sprintf("%d rupture(s) écartée(s).", length(dates)),
-    aucune_action = "Aucune action sur les ruptures (décision explicite).")
-  ctx_log_decision(sid, "prepare", paste0("Ruptures : ", decision_fr))
+    conserver_candidat = tr_("prep_r_brk_decision_keep", length(dates),
+                             if (kind == "trend") tr_("prep_r_brk_kind_trend") else tr_("prep_r_brk_kind_level")),
+    ecarter = tr_("prep_r_brk_decision_discard", length(dates)),
+    aucune_action = tr_("prep_r_brk_decision_none"))
+  ctx_log_decision(sid, "prepare", tr_("prep_r_log_breaks", decision_fr))
 
   clean_for_json(list(ok = TRUE, series = s, action = action, kind = kind,
                       status = st[[s]], decision_fr = decision_fr,
-                      reminder_fr = "Ces ruptures restent des candidates : leur verdict sera tranché à la Stationnarisation, avec les tests de racine unitaire."))
+                      reminder_fr = tr_("prep_r_brk_reminder")))
 }
 
 # ==============================================================================
@@ -801,9 +785,9 @@ function(req, res) {
     p_value = e$p_value, significant = e$significant))
   any_signif <- any(vapply(det$effects, function(e) isTRUE(e$significant), logical(1)))
   verdict_fr <- if (any_signif)
-    "Au moins un effet de calendrier est significatif : vous pouvez le retirer de la série."
+    tr_("prep_r_ce_significant")
   else
-    "Aucun effet de calendrier significatif : rien à retirer."
+    tr_("prep_r_ce_none_significant")
 
   clean_for_json(list(available = TRUE, ok = TRUE, series = s, label = pw_label(pw, s),
     method_fr = det$method_fr, effects = unname(effects), any_significant = any_signif,
@@ -825,7 +809,7 @@ function(req, res) {
   if (isTRUE(body$replot)) {
     df <- calendar_plot_df(pw, s)
     if (is.null(df)) return(clean_for_json(list(ok = FALSE, replot = TRUE,
-      message_fr = "Rien à redessiner : aucun retrait d'effet en mémoire.")))
+      message_fr = tr_("prep_r_ce_nothing_to_replot"))))
     return(clean_for_json(list(available = TRUE, ok = TRUE, replot = TRUE, series = s,
       svg = gg_render(plot_transform_before_after(df, mode), w, h, mode = mode),
       width = w, height = h)))
@@ -840,7 +824,7 @@ function(req, res) {
     st <- pw$status$calendar_effects %||% list(); st[[s]] <- "none"
     pw$status$calendar_effects <- st; prepare_work_set(sid, pw)
     return(clean_for_json(list(available = TRUE, ok = TRUE, removed = list(),
-      status = "none", verdict_fr = "Aucun effet significatif à retirer : la série est inchangée.")))
+      status = "none", verdict_fr = tr_("prep_r_ce_nothing_removed"))))
   }
 
   before <- pw_vector(pw, s)
@@ -856,15 +840,14 @@ function(req, res) {
     type = "calendar_effects", series = s, removed_fr = as.list(ap$removed),
     method_fr = ap$method_fr, at = format(Sys.time(), "%Y-%m-%dT%H:%M:%S")))
   ctx_log_decision(sid, "prepare",
-    sprintf("Effets de calendrier (série « %s ») : %s retiré(s).",
-            pw_label(pw, s), paste(ap$removed, collapse = ", ")))
+    tr_("prep_r_log_ce", pw_label(pw, s), paste(ap$removed, collapse = ", ")))
 
   # Même constructeur que le redessin (cf. transform-apply).
   svg <- gg_render(plot_transform_before_after(calendar_plot_df(pw, s), mode), w, h, mode = mode)
 
   clean_for_json(list(available = TRUE, ok = TRUE, series = s, label = pw_label(pw, s),
     removed = as.list(ap$removed), status = "applied",
-    verdict_fr = sprintf("Effet(s) de calendrier retiré(s) : %s.", paste(ap$removed, collapse = ", ")),
+    verdict_fr = tr_("prep_r_ce_removed", paste(ap$removed, collapse = ", ")),
     svg = svg, width = w, height = h))
 }
 
@@ -884,13 +867,13 @@ function(req, res) {
     # des données (imputer 3 valeurs manquantes) » se corrige sans deviner.
     msg <- paste(vapply(blockers, function(b) {
       det <- vapply(names(b$actions_fr), function(v)
-        sprintf("%s (%s)", unname(PREP_VOLET_FR[v]), b$actions_fr[[v]]), character(1))
-      sprintf("%s : %s", b$label, paste(unname(det), collapse = ", "))
+        tr_("prep_r_finish_blocker_item", prep_volet_label(v), b$actions_fr[[v]]), character(1))
+      tr_("prep_r_finish_blocker_series", b$label, paste(unname(det), collapse = ", "))
     }, character(1)), collapse = " · ")
     res$status <- 400
     return(clean_for_json(list(error = TRUE, all_resolved = FALSE,
       per_series = reso$per_series,
-      message_fr = paste0("Certaines séries ont des volets non résolus (traiter ou décider explicitement de ne rien faire) : ", msg, "."))))
+      message_fr = tr_("prep_r_finish_unresolved", msg))))
   }
 
   # Fige la version « préparée » (copie de travail utilisée dès la Stationnarisation).
@@ -906,11 +889,11 @@ function(req, res) {
   ctx_set(sid, c("prepare", "done"), TRUE)
   ctx_mark_visited(sid, "prepare")
   ctx_log_decision(sid, "prepare",
-    sprintf("Préparation terminée : %d série(s), %d imputation(s), %d transformation(s), %d atypique(s) traité(s), %d rupture(s) candidate(s).",
-            summ$n_series, summ$n_imputations, summ$n_transforms, summ$n_outliers, summ$n_breaks_candidates))
+    tr_("prep_r_log_finish", summ$n_series, summ$n_imputations, summ$n_transforms,
+        summ$n_outliers, summ$n_breaks_candidates))
 
   clean_for_json(list(ok = TRUE, all_resolved = TRUE, summary = summ,
-    verdict_fr = "Préparation figée. La série préparée servira de base à la Stationnarisation, désormais déverrouillée.",
+    verdict_fr = tr_("prep_r_finish_verdict"),
     journey = journey_states(sid)))
 }
 

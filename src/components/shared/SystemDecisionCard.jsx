@@ -13,6 +13,7 @@
    ========================================================================== */
 
 import { useCallback, useEffect, useState } from 'react'
+import { useTranslation } from 'react-i18next'
 import { Network, ArrowRight } from 'lucide-react'
 import { Section, Card, Alert, Badge, Skeleton } from '../shared/ui.jsx'
 import InfoPopover from '../shared/InfoPopover.jsx'
@@ -51,6 +52,7 @@ const corrBg = (v) => {
 }
 
 export default function SystemDecisionCard({ sid }) {
+  const { t } = useTranslation('common')
   const [data, setData] = useState(null)
   const [loading, setLoading] = useState(true)
 
@@ -79,8 +81,8 @@ export default function SystemDecisionCard({ sid }) {
 
   return (
     <Section
-      eyebrow="Le système" title="Ce que vos séries autorisent ensemble"
-      subtitle="Les ordres d'intégration décident du modèle multivarié possible. Cette carte les réunit et en tire la conséquence."
+      eyebrow={t('system.eyebrow')} title={t('system.title')}
+      subtitle={t('system.subtitle')}
     >
       <Card className="p-5">
         <div className="flex flex-wrap items-center gap-2 mb-3">
@@ -88,7 +90,7 @@ export default function SystemDecisionCard({ sid }) {
             <Network size={13} strokeWidth={2} />
           </span>
           <h3 className="text-[14px] font-semibold text-fg flex-1">
-            Ordres d'intégration, série par série
+            {t('system.ordersTitle')}
           </h3>
           <InfoPopover entry={stationarityInfo.system_decision} />
         </div>
@@ -97,9 +99,9 @@ export default function SystemDecisionCard({ sid }) {
           <table className="w-full text-[12.5px]">
             <thead>
               <tr className="bg-surface-2 text-subtle">
-                <th className="text-left font-medium px-3 py-2">Série</th>
-                <th className="text-left font-medium px-3 py-2">Verdict</th>
-                <th className="text-left font-medium px-3 py-2">Nature</th>
+                <th className="text-left font-medium px-3 py-2">{t('system.colSeries')}</th>
+                <th className="text-left font-medium px-3 py-2">{t('system.colVerdict')}</th>
+                <th className="text-left font-medium px-3 py-2">{t('system.colNature')}</th>
                 <th className="text-right font-medium px-3 py-2">d</th>
                 <th className="text-right font-medium px-3 py-2">D</th>
               </tr>
@@ -125,9 +127,9 @@ export default function SystemDecisionCard({ sid }) {
         </div>
 
         <div className="mt-3 flex flex-wrap gap-1.5">
-          <Badge tone="neutral">{int(data.n_i0)} stationnaire(s) de niveau</Badge>
-          <Badge tone="neutral">{int(data.n_i1)} intégrée(s) I(1)</Badge>
-          {Number(data.n_i2) > 0 && <Badge tone="danger">{int(data.n_i2)} intégrée(s) I(2)</Badge>}
+          <Badge tone="neutral">{t('system.badgeI0', { count: int(data.n_i0) })}</Badge>
+          <Badge tone="neutral">{t('system.badgeI1', { count: int(data.n_i1) })}</Badge>
+          {Number(data.n_i2) > 0 && <Badge tone="danger">{t('system.badgeI2', { count: int(data.n_i2) })}</Badge>}
         </div>
 
         {/* La conséquence, écrite. C'est le coeur de la carte. */}
@@ -146,13 +148,13 @@ export default function SystemDecisionCard({ sid }) {
       <Card className="p-5 mt-4">
         <div className="flex flex-wrap items-center gap-2 mb-3">
           <h3 className="text-[14px] font-semibold text-fg flex-1">
-            Liaisons entre séries stationnarisées
+            {t('system.linksTitle')}
           </h3>
           <InfoPopover entry={stationarityInfo.correlations_stationary} />
         </div>
 
         {co.available === false ? (
-          <Alert tone="info" title="Pas encore calculables">{asText(co.message_fr)}</Alert>
+          <Alert tone="info" title={t('system.notComputable')}>{asText(co.message_fr)}</Alert>
         ) : (
           <>
             <div className="overflow-x-auto rounded-token-md border border-border">
@@ -183,15 +185,15 @@ export default function SystemDecisionCard({ sid }) {
 
             {cross.length > 0 && (
               <div className="mt-4">
-                <span className="eyebrow">Décalage de la liaison la plus forte</span>
+                <span className="eyebrow">{t('system.bestLagEyebrow')}</span>
                 <ul className="mt-2 space-y-1">
                   {cross.map((p, i) => (
                     <li key={i} className="text-[12.5px] text-muted leading-relaxed">
-                      <span className="text-fg">{txt(p.a)}</span> et <span className="text-fg">{txt(p.b)}</span> :
-                      liaison maximale à un décalage de{' '}
-                      <span className="font-mono text-fg">{int(p.best_lag)}</span> période(s)
-                      {' '}(<span className="font-mono">{fmtCorr(p.best_value)}</span>), contre{' '}
-                      <span className="font-mono">{fmtCorr(p.contemporaneous)}</span> sans décalage.
+                      <span className="text-fg">{txt(p.a)}</span>{t('system.bestLagAnd')}<span className="text-fg">{txt(p.b)}</span>
+                      {t('system.bestLagMid')}
+                      <span className="font-mono text-fg">{int(p.best_lag)}</span>{t('system.bestLagPeriods')}
+                      <span className="font-mono">{fmtCorr(p.best_value)}</span>{t('system.bestLagVs')}
+                      <span className="font-mono">{fmtCorr(p.contemporaneous)}</span>{t('system.bestLagEnd')}
                     </li>
                   ))}
                 </ul>

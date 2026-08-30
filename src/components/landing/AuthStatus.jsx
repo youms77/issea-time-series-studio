@@ -12,12 +12,14 @@
 
 import { useEffect, useRef, useState } from 'react'
 import { Link } from 'react-router-dom'
+import { useTranslation } from 'react-i18next'
 import { User, LogOut, ChevronDown, CircleUserRound } from 'lucide-react'
 import { useSession } from '../../context/SessionContext.jsx'
 import { cn } from '../shared/ui.jsx'
 
 export default function AuthStatus() {
   const { isAuthenticated, user, logout } = useSession()
+  const { t } = useTranslation('home')
 
   if (!isAuthenticated) {
     return (
@@ -26,7 +28,7 @@ export default function AuthStatus() {
         className="inline-flex items-center gap-1.5 h-9 px-3 rounded-token text-[13px] font-medium text-muted hover:text-fg border border-transparent hover:border-border transition-colors duration-token"
       >
         <CircleUserRound size={16} strokeWidth={1.75} />
-        <span className="hidden sm:inline">Se connecter</span>
+        <span className="hidden sm:inline">{t('authStatus.login')}</span>
       </Link>
     )
   }
@@ -37,6 +39,7 @@ export default function AuthStatus() {
 function ConnectedMenu({ email, onLogout }) {
   const [open, setOpen] = useState(false)
   const ref = useRef(null)
+  const { t } = useTranslation('home')
 
   useEffect(() => {
     if (!open) return
@@ -58,13 +61,13 @@ function ConnectedMenu({ email, onLogout }) {
         onClick={() => setOpen((o) => !o)}
         aria-haspopup="menu"
         aria-expanded={open}
-        title="Statut de connexion"
+        title={t('authStatus.connectedTitle')}
         className="flex items-center gap-2 h-9 pl-2 pr-2.5 rounded-token border border-border text-fg hover:bg-surface-2 transition-colors duration-token"
       >
         <span className="grid place-items-center w-5 h-5 rounded-full bg-[color-mix(in_srgb,var(--success)_18%,transparent)] shrink-0">
           <span className="w-1.5 h-1.5 rounded-full bg-success" />
         </span>
-        <span className="text-[13px] font-medium max-w-[140px] truncate hidden sm:block">{email || 'Connecté'}</span>
+        <span className="text-[13px] font-medium max-w-[140px] truncate hidden sm:block">{email || t('authStatus.connected')}</span>
         <ChevronDown size={13} strokeWidth={2} className={cn('text-subtle transition-transform duration-token', open && 'rotate-180')} />
       </button>
 
@@ -76,7 +79,7 @@ function ConnectedMenu({ email, onLogout }) {
           <div className="px-4 py-3 border-b border-border">
             <div className="flex items-center gap-1.5 text-[11px] text-success font-medium mb-0.5">
               <span className="w-1.5 h-1.5 rounded-full bg-success" />
-              Connecté à l’application
+              {t('authStatus.connectedToApp')}
             </div>
             <div className="text-[13px] font-medium text-fg truncate">{email || '—'}</div>
           </div>
@@ -86,7 +89,7 @@ function ConnectedMenu({ email, onLogout }) {
             className="w-full flex items-center gap-2.5 px-4 py-2.5 text-[13px] text-fg hover:bg-surface-2 transition-colors duration-token"
           >
             <User size={15} strokeWidth={1.9} className="text-muted" />
-            Reprendre mon parcours
+            {t('authStatus.resume')}
           </Link>
           <button
             role="menuitem"
@@ -97,7 +100,7 @@ function ConnectedMenu({ email, onLogout }) {
             className="w-full flex items-center gap-2.5 px-4 py-2.5 text-[13px] text-fg hover:bg-surface-2 transition-colors duration-token border-t border-border"
           >
             <LogOut size={15} strokeWidth={1.9} className="text-muted" />
-            Se déconnecter
+            {t('authStatus.logout')}
           </button>
         </div>
       )}

@@ -23,20 +23,24 @@
     />
 
     <!--
-      ANTI-FLASH DE THÈME
-      Ce petit script s'exécute AVANT React : il pose la classe "dark" sur <html> tout de
-      suite si le thème enregistré (ou la préférence système) est sombre. Cela évite le
-      "flash" blanc au chargement quand on est en mode sombre. Il n'y a rien à maintenir ici.
+      ANTI-FLASH DE THÈME ET DE LANGUE
+      Ce petit script s'exécute AVANT React : il pose la classe "dark" sur <html>
+      si le thème enregistré est sombre, et l'attribut lang="fr"/"en" selon la
+      langue enregistrée. Cela évite le "flash" (thème clair, ou <html lang="fr">
+      pendant une fraction de seconde en session anglaise) au chargement. Mêmes
+      clés localStorage que ThemeContext.jsx et LanguageContext.jsx — rien à
+      maintenir ici au-delà de ça.
     -->
     <script>
       (function () {
         try {
           var saved = localStorage.getItem('issea-theme');
-          var prefersDark =
-            window.matchMedia &&
-            window.matchMedia('(prefers-color-scheme: dark)').matches;
           var isDark = saved ? saved === 'dark' : false; // clair par défaut
           if (isDark) document.documentElement.classList.add('dark');
+        } catch (e) {}
+        try {
+          var savedLang = localStorage.getItem('issea-lang');
+          document.documentElement.lang = savedLang === 'en' ? 'en' : 'fr';
         } catch (e) {}
       })();
     </script>

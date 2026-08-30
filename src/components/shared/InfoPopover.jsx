@@ -27,15 +27,20 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { Info, TriangleAlert, X } from 'lucide-react'
+import { useTranslation } from 'react-i18next'
 import { cn } from './ui.jsx'
 
 export default function InfoPopover({
   entry, title, body, tone = 'info', label, className = '',
 }) {
+  // ALIAS `tt` : la variable locale `t` porte déjà le TITRE de l'encart. Nommer
+  // la fonction de traduction `t` la masquerait pour tout le corps du composant —
+  // même piège que `tr` (les données d'entraînement) côté backend R.
+  const { t: tt } = useTranslation('common')
   const t = entry?.title ?? title
   const b = entry?.body ?? body
   const warn = tone === 'warning'
-  const lbl = label ?? (warn ? 'Mise en garde de lecture' : 'En savoir plus')
+  const lbl = label ?? tt(warn ? 'info.readingWarning' : 'info.learnMore')
   const [open, setOpen] = useState(false)
   const btnRef = useRef(null)
   const panelRef = useRef(null)
@@ -143,7 +148,7 @@ export default function InfoPopover({
           </h4>
           <button
             onClick={close}
-            aria-label="Fermer"
+            aria-label={tt('info.close')}
             className="text-subtle hover:text-fg rounded-token p-0.5 shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ring)]"
           >
             <X size={15} strokeWidth={2} />

@@ -8,28 +8,27 @@
    ========================================================================== */
 
 import { useState } from 'react'
+import { Trans, useTranslation } from 'react-i18next'
 import { AlertTriangle, ShieldCheck, Lock } from 'lucide-react'
 import { Card, CardBody, CardHeader, Button, Badge, Alert, Modal, Select } from '../shared/ui.jsx'
 import InfoPopover from '../shared/InfoPopover.jsx'
-import { asArray, statusTone } from '../econometrics/util.js'
+import { asArray, statusTone, hypothesisStatusLabel } from '../econometrics/util.js'
 import forecastInfo from '../../content/forecastInfo.js'
 
-const METRICS = [
-  { value: 'rmse', label: 'RMSE' },
-  { value: 'mae', label: 'MAE' },
-  { value: 'mape', label: 'MAPE' },
-  { value: 'smape', label: 'SMAPE' },
-]
+/* Sigles identiques dans les deux langues : aucune clé de traduction. */
+const METRIC_VALUES = ['rmse', 'mae', 'mape', 'smape']
 
-function familyBadge(m) {
-  if (m.module === 'ml') return <Badge tone="info">ML</Badge>
-  return <Badge tone="accent">économétrie</Badge>
+function FamilyBadge({ m }) {
+  const { t } = useTranslation('forecast')
+  if (m.module === 'ml') return <Badge tone="info">{t('evaluate.familyMl')}</Badge>
+  return <Badge tone="accent">{t('evaluate.familyEcon')}</Badge>
 }
 
 export default function EvaluateSection({
   models, hasTest, testH, evaluated, selected, onToggle, metric, onMetricChange,
   onEvaluate, evaluating, error,
 }) {
+  const { t } = useTranslation('forecast')
   const [confirmOpen, setConfirmOpen] = useState(false)
   const runs = asArray(models)
   const selectableCount = selected.length
@@ -38,15 +37,10 @@ export default function EvaluateSection({
     return (
       <Card className="mb-6">
         <CardHeader aside={<InfoPopover entry={forecastInfo.test_evaluation} />}>
-          Évaluation sur le jeu de test
+          {t('evaluate.titleNoTest')}
         </CardHeader>
         <CardBody>
-          <Alert tone="warning" title="Aucun jeu de test n'a été réservé à l'importation">
-            La comparaison honnête sur des données jamais vues est donc impossible. Repli honnête : comparez
-            les modèles ML par leur validation glissante (étape 6) et les modèles économétriques par AIC/BIC
-            (étape 5), mais ce ne sont pas des mesures comparables entre familles, à interpréter avec prudence.
-            Vous pouvez tout de même projeter le futur d'un modèle ci-dessous (signalé comme non évalué).
-          </Alert>
+          <Alert tone="warning" title={t('evaluate.noTestTitle')}>{t('evaluate.noTestBody')}</Alert>
         </CardBody>
       </Card>
     )
@@ -55,7 +49,7 @@ export default function EvaluateSection({
   return (
     <Card className="mb-6">
       <CardHeader aside={<InfoPopover entry={forecastInfo.test_evaluation} />}>
-        Évaluation sur le jeu de test réservé ({testH} observation{testH > 1 ? 's' : ''})
+        {t('evaluate.title', { count: testH })}
       </CardHeader>
       <CardBody className="space-y-4">
         <div
@@ -64,19 +58,19 @@ export default function EvaluateSection({
         >
           <AlertTriangle size={18} strokeWidth={1.9} style={{ color: 'var(--danger)', marginTop: 1, flexShrink: 0 }} />
           <div className="text-[13px] leading-relaxed">
-            <div className="font-semibold text-fg mb-0.5">Action irréversible</div>
+            <div className="font-semibold text-fg mb-0.5">{t('evaluate.irreversibleTitle')}</div>
             <p className="text-muted">
-              Après l'évaluation, les modèles sélectionnés seront <strong>figés</strong> : ils ne pourront plus
-              être réestimés (on ne règle jamais un modèle après avoir vu le test). Vous pourrez toujours créer
-              de <em>nouveaux</em> modèles et les évaluer séparément.
+              <Trans
+                t={t}
+                i18nKey="evaluate.irreversibleBody"
+                components={{ b: <strong />, i: <em /> }}
+              />
             </p>
           </div>
         </div>
 
         {runs.length === 0 ? (
-          <Alert tone="info" title="Aucun modèle à évaluer">
-            Estimez au moins un modèle à l'étape 5 (Économétrie) ou 6 (Machine Learning) avant de comparer.
-          </Alert>
+          <Alert tone="info" title={t('evaluate.noModelTitle')}>{t('evaluate.noModelBody')}</Alert>
         ) : (
           <>
             <ul className="space-y-2">
@@ -94,17 +88,17 @@ export default function EvaluateSection({
                       checked={checked}
                       disabled={isFrozen}
                       onChange={() => onToggle(m.run_id)}
-                      aria-label={`Sélectionner ${m.label_fr}`}
+                      aria-label={t('evaluate.selectAria', { model: m.label_fr })}
                     />
                     <div className="min-w-0 flex-1">
                       <div className="flex items-center gap-2 flex-wrap">
                         <span className="text-[13px] font-medium text-fg truncate">{m.label_fr || m.model_id}</span>
-                        {familyBadge(m)}
+                        <FamilyBadge m={m} />
                         {typeof m.hypotheses_status === 'string' && m.hypotheses_status !== 'NA' && (
-                          <Badge tone={statusTone(m.hypotheses_status)}>{m.hypotheses_status}</Badge>
+                          <Badge tone={statusTone(m.hypotheses_status)}>{hypothesisStatusLabel(m.hypotheses_status)}</Badge>
                         )}
                         {isFrozen && (
-                          <Badge tone="neutral"><Lock size={10} strokeWidth={2} /> figé</Badge>
+                          <Badge tone="neutral"><Lock size={10} strokeWidth={2} /> {t('evaluate.frozen')}</Badge>
                         )}
                       </div>
                       <div className="text-[11.5px] text-subtle font-mono mt-0.5 truncate">
@@ -118,9 +112,9 @@ export default function EvaluateSection({
 
             <div className="flex flex-wrap items-center justify-between gap-3 pt-1">
               <label className="flex items-center gap-2 text-[12.5px] text-muted">
-                Classer par
+                {t('evaluate.rankBy')}
                 <Select value={metric} onChange={(e) => onMetricChange(e.target.value)} className="w-28">
-                  {METRICS.map((m) => <option key={m.value} value={m.value}>{m.label}</option>)}
+                  {METRIC_VALUES.map((v) => <option key={v} value={v}>{v.toUpperCase()}</option>)}
                 </Select>
               </label>
               <Button
@@ -129,11 +123,11 @@ export default function EvaluateSection({
                 disabled={selectableCount === 0}
                 onClick={() => setConfirmOpen(true)}
               >
-                Évaluer sur le jeu de test{selectableCount > 0 ? ` (${selectableCount})` : ''}
+                {selectableCount > 0 ? t('evaluate.runCount', { count: selectableCount }) : t('evaluate.run')}
               </Button>
             </div>
 
-            {error && <Alert tone="danger" title="Évaluation impossible">{error}</Alert>}
+            {error && <Alert tone="danger" title={t('evaluate.errorTitle')}>{error}</Alert>}
           </>
         )}
       </CardBody>
@@ -141,24 +135,28 @@ export default function EvaluateSection({
       <Modal
         open={confirmOpen}
         onClose={() => setConfirmOpen(false)}
-        title="Confirmer l'évaluation sur le test"
+        title={t('evaluate.confirmTitle')}
         footer={
           <>
-            <Button variant="secondary" onClick={() => setConfirmOpen(false)}>Annuler</Button>
+            <Button variant="secondary" onClick={() => setConfirmOpen(false)}>{t('evaluate.cancel')}</Button>
             <Button
               variant="danger"
               loading={evaluating}
               onClick={async () => { await onEvaluate(); setConfirmOpen(false) }}
             >
-              Oui, évaluer et figer
+              {t('evaluate.confirmYes')}
             </Button>
           </>
         }
       >
         <p className="leading-relaxed">
-          Vous vous apprêtez à évaluer <strong>{selectableCount}</strong> modèle{selectableCount > 1 ? 's' : ''} sur
-          le jeu de test réservé. Cette action est <strong>irréversible</strong> : ces modèles seront figés et ne
-          pourront plus être modifiés. Continuer ?
+          <Trans
+            t={t}
+            i18nKey="evaluate.confirmBody"
+            count={selectableCount}
+            values={{ count: selectableCount }}
+            components={{ b: <strong /> }}
+          />
         </p>
       </Modal>
     </Card>

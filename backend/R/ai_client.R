@@ -67,13 +67,11 @@ ai_available <- function() {
   cfg <- ai_config()
   if (!nzchar(cfg$key)) {
     return(list(available = FALSE, provider = cfg$provider,
-                reason_fr = paste("L'assistant IA n'est pas configuré sur ce serveur (aucune clé d'accès).",
-                                  "Les faits de votre analyse et la fiche méthodologique restent affichés :",
-                                  "seule la rédaction automatique est indisponible.")))
+                reason_fr = tr_("ai_unconfigured")))
   }
   if (!requireNamespace("httr2", quietly = TRUE)) {
     return(list(available = FALSE, provider = cfg$provider,
-                reason_fr = "Le composant réseau nécessaire à l'assistant IA est absent du serveur."))
+                reason_fr = tr_("ai_no_network")))
   }
   list(available = TRUE, provider = cfg$provider, model = cfg$model, reason_fr = NA_character_)
 }
@@ -90,9 +88,7 @@ ai_rate_ok <- function(sid) {
   hist <- hist[now - hist < AI_RATE_WINDOW]
   if (length(hist) >= AI_RATE_LIMIT) {
     .AI_CALLS[[sid]] <- hist
-    return(list(ok = FALSE, remaining = 0L, reason_fr = sprintf(
-      "Limite d'utilisation atteinte (%d demandes par heure et par session). Les faits et la fiche méthodologique restent consultables sans limite.",
-      AI_RATE_LIMIT)))
+    return(list(ok = FALSE, remaining = 0L, reason_fr = tr_("ai_rate_limited", AI_RATE_LIMIT)))
   }
   .AI_CALLS[[sid]] <- c(hist, now)
   list(ok = TRUE, remaining = AI_RATE_LIMIT - length(hist) - 1L, reason_fr = NA_character_)
@@ -175,12 +171,10 @@ ai_complete <- function(system_prompt, user_prompt, max_tokens = 900, temperatur
 
     st <- httr2::resp_status(resp)
     if (st == 401 || st == 403) {
-      return(list(ok = FALSE, text_fr = NA_character_, message_fr =
-        "L'assistant IA a refusé la clé d'accès du serveur. Les faits et la fiche méthodologique restent affichés."))
+      return(list(ok = FALSE, text_fr = NA_character_, message_fr = tr_("ai_key_rejected")))
     }
     if (st == 429) {
-      return(list(ok = FALSE, text_fr = NA_character_, message_fr =
-        "L'assistant IA est momentanément saturé (quota du fournisseur). Réessayez dans un instant : les faits et la fiche méthodologique restent affichés."))
+      return(list(ok = FALSE, text_fr = NA_character_, message_fr = tr_("ai_provider_saturated")))
     }
     # 404 = LE modèle n'existe pas (retiré, renommé, ou identifiant erroné). C'est
     # exactement la panne vécue en août 2026, et elle est indiscernable d'une panne
@@ -189,17 +183,13 @@ ai_complete <- function(system_prompt, user_prompt, max_tokens = 900, temperatur
     if (st == 404) {
       j <- tryCatch(httr2::resp_body_json(resp), error = function(e) NULL)
       detail <- j$error$message %||% ""
-      return(list(ok = FALSE, text_fr = NA_character_, message_fr = sprintf(
-        paste0("Le modèle « %s » est introuvable chez ce fournisseur (retiré, renommé, ",
-               "ou identifiant erroné)%s. Corrigez LLM_MODEL dans backend/.env. Les faits ",
-               "et la fiche méthodologique restent affichés."),
+      return(list(ok = FALSE, text_fr = NA_character_, message_fr = tr_("ai_model_not_found",
         cfg$model, if (nzchar(detail)) paste0(" : ", substr(detail, 1, 160)) else "")))
     }
     if (st >= 400) {
       j <- tryCatch(httr2::resp_body_json(resp), error = function(e) NULL)
       detail <- j$error$message %||% ""
-      return(list(ok = FALSE, text_fr = NA_character_, message_fr = sprintf(
-        "L'assistant IA est indisponible pour le moment (erreur %d%s).", st,
+      return(list(ok = FALSE, text_fr = NA_character_, message_fr = tr_("ai_provider_error", st,
         if (nzchar(detail)) paste0(" : ", substr(detail, 1, 160)) else "")))
     }
     j <- httr2::resp_body_json(resp)
@@ -207,16 +197,12 @@ ai_complete <- function(system_prompt, user_prompt, max_tokens = 900, temperatur
     fin <- as.character(j$choices[[1]]$finish_reason %||% "")[1]
     if (!nzchar(trimws(txt))) {
       return(list(ok = FALSE, text_fr = NA_character_, message_fr =
-        if (identical(fin, "length"))
-          paste("L'assistant IA a épuisé son budget de jetons en raisonnement avant",
-                "d'écrire sa réponse. Les faits et la fiche méthodologique restent affichés.")
-        else "L'assistant IA n'a renvoyé aucun texte."))
+        if (identical(fin, "length")) tr_("ai_reasoning_exhausted") else tr_("ai_no_text")))
     }
     list(ok = TRUE, text_fr = trimws(txt), truncated = identical(fin, "length"),
          message_fr = NA_character_)
   },
-  error = function(e) list(ok = FALSE, text_fr = NA_character_, message_fr = paste0(
-    "L'assistant IA est injoignable (réseau ou délai dépassé). Les faits et la fiche méthodologique restent affichés.")))
+  error = function(e) list(ok = FALSE, text_fr = NA_character_, message_fr = tr_("ai_unreachable")))
 
   out
 }

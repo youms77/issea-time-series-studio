@@ -7,13 +7,15 @@
    changer instantanément, l'état étant mémorisé au niveau de la page.
    ========================================================================== */
 
+import { useTranslation } from 'react-i18next'
 import { cn } from '../shared/ui.jsx'
 
 export default function SeriesActiveChips({ series, active, onChange }) {
+  const { t } = useTranslation('explore')
   if (!series || series.length <= 1) return null
   return (
     <div className="flex flex-wrap items-center gap-2 mb-5">
-      <span className="text-[12px] text-subtle mr-0.5">Série analysée :</span>
+      <span className="text-[12px] text-subtle mr-0.5">{t('seriesActiveChips.label')}</span>
       {series.map((s) => {
         const isActive = s.name === active
         return (

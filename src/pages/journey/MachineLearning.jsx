@@ -15,6 +15,7 @@
    ========================================================================== */
 
 import { useCallback, useEffect, useMemo, useState } from 'react'
+import { useTranslation } from 'react-i18next'
 import { useNavigate } from 'react-router-dom'
 import { ArrowRight, Sparkles, ShieldAlert, Table2, Boxes, Repeat, BarChart3 } from 'lucide-react'
 import PageShell from '../../components/shell/PageShell.jsx'
@@ -36,16 +37,17 @@ import DiagnosticsSection from '../../components/ml/DiagnosticsSection.jsx'
 
 /* Deux lignes, pas deux paragraphes : le détail est dans les ⓘ des volets. */
 function OverviewCard() {
+  const { t } = useTranslation('ml')
   return (
     <Card className="mb-6">
       <CardBody className="py-3 grid grid-cols-1 md:grid-cols-2 gap-x-6 gap-y-2">
         <p className="text-[12.5px] text-muted leading-relaxed flex items-start gap-2">
           <Sparkles size={13} strokeWidth={1.8} className="text-accent mt-0.5 shrink-0" />
-          Capte des non-linéarités et des interactions sans qu'on ait à les écrire.
+          {t('overview.captures')}
         </p>
         <p className="text-[12.5px] text-muted leading-relaxed flex items-start gap-2">
           <ShieldAlert size={13} strokeWidth={1.8} className="text-[var(--warning)] mt-0.5 shrink-0" />
-          N'extrapole aucune tendance : un arbre plafonne, silencieusement.
+          {t('overview.noExtrapolation')}
         </p>
       </CardBody>
     </Card>
@@ -55,9 +57,10 @@ function OverviewCard() {
 /* En-tête de section : le numéro et le titre. Les sections se suivent à l'écran,
    ces repères disent où l'on en est sans exiger un stepper. */
 function SectionHead({ n, title, icon: Icon, subtitle }) {
+  const { t } = useTranslation('ml')
   return (
     <div className="mb-4">
-      <span className="eyebrow">Section {n}</span>
+      <span className="eyebrow">{t('page.sectionN', { n })}</span>
       <h2 className="text-[17px] font-semibold text-fg leading-snug mt-0.5 flex items-center gap-2">
         {Icon && <Icon size={16} strokeWidth={1.9} className="text-accent shrink-0" />}
         {title}
@@ -68,6 +71,7 @@ function SectionHead({ n, title, icon: Icon, subtitle }) {
 }
 
 export default function MachineLearning() {
+  const { t } = useTranslation('ml')
   const { sid, requestGoTo, refresh } = useJourney()
   const navigate = useNavigate()
   const { theme } = useTheme()
@@ -112,7 +116,7 @@ export default function MachineLearning() {
         const firstAvail = asArrayEcon(reg?.models).find((m) => m.available)
         setModelId((firstAvail || asArrayEcon(reg?.models)[0])?.id || null)
       })
-      .catch((e) => { if (!cancel) setLoadError(e?.message || 'Chargement impossible.') })
+      .catch((e) => { if (!cancel) setLoadError(e?.message || t('page.loadErrorFallback')) })
     return () => { cancel = true }
   }, [sid])
 
@@ -158,7 +162,7 @@ export default function MachineLearning() {
       })
       setRun(r)
       loadRuns(); refresh()
-    } catch (e) { setTrainError(e?.message || "L'entraînement a échoué.") }
+    } catch (e) { setTrainError(e?.message || t('page.trainErrorFallback')) }
     finally { setTraining(false) }
   }
 
@@ -166,11 +170,15 @@ export default function MachineLearning() {
     <PageShell
       title={step.label}
       question={step.question}
-      eyebrow={`Étape ${step.num} / 9`}
+      eyebrow={t('common:step.ofNine', { num: step.num })}
       description={
         ctx
-          ? `${ctx.meta.dataset_name} · ${ctx.meta.n_series} série(s) · ${ctx.meta.frequency_fr || ctx.meta.frequency}. Étape optionnelle : compare, sur les mêmes bases, un modèle algorithmique aux modèles économétriques.`
-          : 'Un modèle algorithmique fait-il mieux ?'
+          ? t('page.description', {
+              dataset: ctx.meta.dataset_name,
+              count: ctx.meta.n_series,
+              freq: ctx.meta.frequency_fr || ctx.meta.frequency,
+            })
+          : t('page.defaultQuestion')
       }
     >
       {children}
@@ -178,21 +186,21 @@ export default function MachineLearning() {
   )
 
   if (loadError === 'empty') {
-    return header(<Alert tone="info" title="Rien à modéliser pour l'instant">Importez d’abord un jeu de données pour démarrer le parcours.</Alert>)
+    return header(<Alert tone="info" title={t('page.emptyTitle')}>{t('page.emptyBody')}</Alert>)
   }
   if (loadError === 'unstationarized') {
     return header(
-      <Alert tone="info" title="Posez d'abord un verdict de stationnarité">
-        Le Machine Learning, comme la Modélisation économétrique, part de la mémoire d'analyse (série préparée, verdict de stationnarité).
+      <Alert tone="info" title={t('page.unstationarizedTitle')}>
+        {t('page.unstationarizedBody')}
         <div className="mt-3">
           <Button icon={ArrowRight} iconRight variant="secondary" size="sm" onClick={() => navigate('/stationarity')}>
-            Aller à la stationnarisation
+            {t('page.goToStationarity')}
           </Button>
         </div>
       </Alert>,
     )
   }
-  if (loadError) return header(<Alert tone="danger" title="Chargement impossible">{loadError}</Alert>)
+  if (loadError) return header(<Alert tone="danger" title={t('page.loadErrorTitle')}>{loadError}</Alert>)
   if (!ctx || !registry) return header(<Skeleton className="w-full rounded-token-md" height={360} />)
 
   return header(
@@ -216,49 +224,47 @@ export default function MachineLearning() {
         <div ref={probeRef} className="h-0" aria-hidden="true" />
 
         <section>
-          <SectionHead n="①" title="Features" icon={Table2} />
+          <SectionHead n="①" title={t('sections.features')} icon={Table2} />
           {series ? (
             <FeaturesPanel sid={sid} series={series} seriesList={seriesList}
               config={config} onConfigChange={setConfig} onPreview={setPreview} />
-          ) : <Alert tone="info">Sélectionnez une série.</Alert>}
+          ) : <Alert tone="info">{t('sections.selectSeries')}</Alert>}
         </section>
 
         <section>
-          <SectionHead n="②" title="Choisir le modèle" icon={Boxes} />
+          <SectionHead n="②" title={t('sections.model')} icon={Boxes} />
           <ModelPicker registry={registry} modelId={modelId} onModelChange={setModelId}
             params={params} onParamsChange={setParams} presetId={presetId} onPresetChange={setPresetId} />
         </section>
 
         <section>
-          <SectionHead n="③" title="Validation glissante" icon={Repeat} />
+          <SectionHead n="③" title={t('sections.cv')} icon={Repeat} />
           {config ? (
             <RollingOriginSchema cv={cv} onCvChange={setCv} nRows={preview?.n_rows}
               onTrain={train} training={training} error={trainError}
               beatsNaive={run?.beats_naive} beatsSnaive={run?.beats_snaive} trained={!!run} />
           ) : (
-            <Alert tone="info">Construisez d'abord la matrice de features (section ①) : c'est elle que le modèle apprendra.</Alert>
+            <Alert tone="info">{t('sections.featuresFirst')}</Alert>
           )}
         </section>
 
         <section>
-          <SectionHead n="④" title="Résultats & diagnostics" icon={BarChart3} />
+          <SectionHead n="④" title={t('sections.results')} icon={BarChart3} />
           {run ? (
             <div className="space-y-5">
               <ResultsSection run={run} />
               <DiagnosticsSection sid={sid} runId={run.run_id} theme={theme} />
             </div>
           ) : (
-            <Alert tone="info">
-              Lancez l'entraînement à la section ③ : les résultats et les diagnostics portent sur cette validation glissante.
-            </Alert>
+            <Alert tone="info">{t('sections.trainFirst')}</Alert>
           )}
         </section>
       </div>
 
       <div className="mt-10 flex flex-wrap items-center justify-between gap-3 border-t border-border pt-5">
-        <ArrowLink onClick={() => requestGoTo('econometrics')}>Revenir à la modélisation économétrique</ArrowLink>
+        <ArrowLink onClick={() => requestGoTo('econometrics')}>{t('page.backToEconometrics')}</ArrowLink>
         <Button icon={ArrowRight} iconRight onClick={() => requestGoTo('forecast')}>
-          Passer à la prévision et à la comparaison
+          {t('page.goToForecast')}
         </Button>
       </div>
 

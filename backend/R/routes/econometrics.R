@@ -35,7 +35,7 @@ function(sid, res) {
   if (!session_exists(sid)) {
     res$status <- 404
     return(list(error = TRUE,
-                message_fr = "Session introuvable ou expirée. Importez de nouvelles données."))
+                message_fr = tr_("econ_session_expired")))
   }
   clean_for_json(recommend_models(sid))
 }
@@ -100,7 +100,7 @@ function(req, res) {
   if (isTRUE(body$replot)) {
     rec <- runs_get(sid, as.character(body$run_id %||% "")[1])
     if (is.null(rec)) return(clean_for_json(list(available = TRUE, ok = FALSE, replot = TRUE,
-      message_fr = "Rien à redessiner : ce modèle estimé n'est plus en mémoire.")))
+      message_fr = tr_("econ_r_nothing_to_replot"))))
     return(clean_for_json(list(available = TRUE, ok = TRUE, replot = TRUE,
       run_id = as.character(body$run_id)[1],
       svgs = econ_run_svgs(rec$meta, rec$model_id, mode, w, h), width = w, height = h)))
@@ -133,7 +133,7 @@ function(req, res) {
     hypotheses_status = NA_character_, at = format(Sys.time(), "%Y-%m-%dT%H:%M:%S")))
   ctx_mark_visited(sid, "econometrics")
   ctx_log_decision(sid, "econometrics",
-    sprintf("Modèle estimé : %s (%s) sur %s.", out$label_fr, out$spec_fr, paste(g$series, collapse = ", ")))
+    tr_("econ_r_log_fit", out$label_fr, out$spec_fr, paste(g$series, collapse = ", ")))
 
   clean_for_json(list(available = TRUE, run_id = run_id, model_id = model_id, label_fr = out$label_fr,
     module = out$module, multivariate = multivariate, spec_fr = out$spec_fr, scale_fr = out$scale_fr,
@@ -156,7 +156,7 @@ function(req, res) {
   rec <- runs_get(sid, run_id)
   if (is.null(rec)) {
     res$status <- 404
-    return(list(error = TRUE, message_fr = "Modèle estimé introuvable : il a peut-être expiré (session de 4 h) ou le run_id est invalide. Réestimez le modèle."))
+    return(list(error = TRUE, message_fr = tr_("econ_r_run_not_found")))
   }
   mode <- .exp_mode(body$theme)
   w <- .exp_dim(body$width_in, 8); h <- .exp_dim(body$height_in, 3.2)
@@ -189,9 +189,9 @@ function(req, res) {
   }
   if (changed) ctx_replace(sid, "models", models)
   ctx_log_decision(sid, "econometrics",
-    sprintf("Diagnostics de « %s » : hypothèses %s%s.",
-            rec$meta$label_fr %||% rec$model_id, payload$global_status,
-            if (with_conf) " (rejets soumis aux tests de confirmation)" else ""))
+    tr_("econ_r_log_diagnostics",
+        rec$meta$label_fr %||% rec$model_id, econ_status_label(payload$global_status),
+        if (with_conf) tr_("econ_r_log_diag_confirmed") else ""))
 
   clean_for_json(c(list(available = TRUE, run_id = run_id,
     model_id = rec$model_id, label_fr = rec$meta$label_fr %||% rec$model_id), payload,

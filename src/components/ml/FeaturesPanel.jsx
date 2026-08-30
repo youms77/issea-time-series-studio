@@ -8,6 +8,7 @@
    ========================================================================== */
 
 import { useCallback, useEffect, useState } from 'react'
+import { useTranslation } from 'react-i18next'
 import { ChevronDown, Sparkles } from 'lucide-react'
 import { Card, CardHeader, CardBody, Button, Alert, Input, Skeleton, cn } from '../shared/ui.jsx'
 import DataGrid from '../shared/DataGrid.jsx'
@@ -19,6 +20,7 @@ import { asArray, fmtNum } from './util.js'
 const LAG_CHIPS = Array.from({ length: 24 }, (_, i) => i + 1)
 
 export default function FeaturesPanel({ sid, series, seriesList, config, onConfigChange, onPreview }) {
+  const { t } = useTranslation('ml')
   const [dummies, setDummies] = useState([])
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState(null)
@@ -37,7 +39,7 @@ export default function FeaturesPanel({ sid, series, seriesList, config, onConfi
         onConfigChange(r.config)
         onPreview?.(r)
       })
-      .catch((e) => setError(e?.message || "Le calcul des features a échoué."))
+      .catch((e) => setError(e?.message || t('features.errorFallback')))
       .finally(() => setLoading(false))
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [sid, series])
@@ -58,7 +60,7 @@ export default function FeaturesPanel({ sid, series, seriesList, config, onConfi
   if (!config) {
     return (
       <Card>
-        <CardHeader>Features temporelles</CardHeader>
+        <CardHeader>{t('features.title')}</CardHeader>
         <CardBody><Skeleton className="w-full rounded-token-md" height={160} /></CardBody>
       </Card>
     )
@@ -85,10 +87,10 @@ export default function FeaturesPanel({ sid, series, seriesList, config, onConfi
 
   return (
     <Card>
-      <CardHeader aside={<InfoPopover entry={mlInfo.feature_leakage} />}>Features temporelles</CardHeader>
+      <CardHeader aside={<InfoPopover entry={mlInfo.feature_leakage} />}>{t('features.title')}</CardHeader>
       <CardBody className="space-y-5">
         <div>
-          <div className="eyebrow mb-2">Retards (lag_k)</div>
+          <div className="eyebrow mb-2">{t('features.lags')}</div>
           <div className="flex flex-wrap gap-1.5">
             {visibleLags.map((k) => {
               const on = config.lags.includes(k)
@@ -101,7 +103,7 @@ export default function FeaturesPanel({ sid, series, seriesList, config, onConfi
               )
             })}
             <button onClick={() => setShowAllLags((v) => !v)} className="inline-flex items-center gap-1 px-2 text-[12px] text-muted hover:text-fg">
-              <ChevronDown size={13} className={cn('transition-transform', showAllLags && 'rotate-180')} /> {showAllLags ? 'moins' : 'plus'}
+              <ChevronDown size={13} className={cn('transition-transform', showAllLags && 'rotate-180')} /> {showAllLags ? t('features.less') : t('features.more')}
             </button>
           </div>
         </div>
@@ -110,28 +112,28 @@ export default function FeaturesPanel({ sid, series, seriesList, config, onConfi
           <label className="flex items-center gap-2 text-[12.5px] text-fg cursor-pointer">
             <input type="checkbox" className="accent-[var(--accent)]" checked={config.seasonal_lag}
               onChange={(e) => set({ seasonal_lag: e.target.checked })} />
-            Retard saisonnier
+            {t('features.seasonalLag')}
           </label>
           <div>
-            <label className="text-[12px] font-medium text-muted mb-1 block">Fenêtre glissante (moyenne/écart-type)</label>
+            <label className="text-[12px] font-medium text-muted mb-1 block">{t('features.rollWindow')}</label>
             <Input type="number" min={2} max={48} value={config.roll_window}
               onChange={(e) => set({ roll_window: Number(e.target.value) || 2 })} />
           </div>
           <label className="flex items-center gap-2 text-[12.5px] text-fg cursor-pointer">
             <input type="checkbox" className="accent-[var(--accent)]" checked={config.calendar}
               onChange={(e) => set({ calendar: e.target.checked })} />
-            Calendrier cyclique (sin/cos)
+            {t('features.calendar')}
           </label>
           <label className="flex items-center gap-2 text-[12.5px] text-fg cursor-pointer">
             <input type="checkbox" className="accent-[var(--accent)]" checked={config.trend}
               onChange={(e) => set({ trend: e.target.checked })} />
-            Tendance (indice temporel)
+            {t('features.trend')}
           </label>
         </div>
 
         {dummies.length > 0 && (
           <div>
-            <div className="eyebrow mb-2">Indicatrices du contexte (ruptures/atypiques confirmés)</div>
+            <div className="eyebrow mb-2">{t('features.dummies')}</div>
             <div className="flex flex-wrap gap-2">
               {dummies.map((d) => {
                 const on = config.include_dummies.includes(d.id)
@@ -149,7 +151,7 @@ export default function FeaturesPanel({ sid, series, seriesList, config, onConfi
 
         {otherOptions.length > 0 && (
           <div>
-            <div className="eyebrow mb-2">Autres séries (prédicteurs retardés, optionnel)</div>
+            <div className="eyebrow mb-2">{t('features.otherSeries')}</div>
             <div className="flex flex-wrap gap-2">
               {otherOptions.map((s) => {
                 const on = config.other_series.includes(s.name)
@@ -167,17 +169,17 @@ export default function FeaturesPanel({ sid, series, seriesList, config, onConfi
 
         <div className="flex items-center gap-3">
           <Button icon={Sparkles} size="sm" variant="secondary" loading={loading} onClick={() => refresh(config)}>
-            Actualiser l’aperçu
+            {t('features.refresh')}
           </Button>
-          {preview && <span className="text-[12px] text-subtle">{preview.n_rows} ligne(s) exploitables, {preview.dropped_rows} abandonnée(s) (rodage des retards)</span>}
+          {preview && <span className="text-[12px] text-subtle">{t('features.rowsInfo', { rows: preview.n_rows, dropped: preview.dropped_rows })}</span>}
         </div>
 
         {error && <Alert tone="danger">{error}</Alert>}
 
         {preview && (
           <div className="space-y-3">
-            <div className="eyebrow">Aperçu de la matrice (8 premières lignes)</div>
-            <DataGrid columns={[{ key: 'date', label: 'Date', type: 'date' }, { key: 'y', label: 'Cible (y)', type: 'numeric' }, ...previewCols]}
+            <div className="eyebrow">{t('features.previewTitle')}</div>
+            <DataGrid columns={[{ key: 'date', label: t('features.colDate'), type: 'date' }, { key: 'y', label: t('features.colTarget'), type: 'numeric' }, ...previewCols]}
               rows={previewRows} dense maxHeight={240} />
             {/* Le dictionnaire des features est utile mais long : replié par
                 défaut, il ne pousse plus le reste du volet hors de l'écran. */}
@@ -188,7 +190,7 @@ export default function FeaturesPanel({ sid, series, seriesList, config, onConfi
                 className="inline-flex items-center gap-1.5 text-[12.5px] text-muted hover:text-fg"
               >
                 <ChevronDown size={14} className={cn('transition-transform', showDict && 'rotate-180')} />
-                Voir le détail des features ({asArray(preview.features).length})
+                {t('features.showDict', { count: asArray(preview.features).length })}
               </button>
               {showDict && (
                 <ul className="grid grid-cols-1 sm:grid-cols-2 gap-x-5 gap-y-1.5 mt-3">

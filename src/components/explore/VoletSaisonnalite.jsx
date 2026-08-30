@@ -8,6 +8,7 @@
    ========================================================================== */
 
 import { useState } from 'react'
+import { useTranslation } from 'react-i18next'
 import { CalendarRange, Waves } from 'lucide-react'
 import { Section, Card, Badge, Skeleton, Alert } from '../shared/ui.jsx'
 import InfoPopover from '../shared/InfoPopover.jsx'
@@ -19,6 +20,7 @@ import { exploreInfo } from '../../content/exploreInfo.js'
 import { api } from '../../lib/api.js'
 
 export default function VoletSaisonnalite({ sid, series, active, onActive }) {
+  const { t } = useTranslation('explore')
   // Les deux graphiques occupent les deux colonnes d'une même grille : ils ont
   // donc la même largeur, et une seule mesure suffit. Elle est prise sur celui
   // de gauche, dont le cadre est monté quoi qu'il arrive (chargement, message
@@ -38,14 +40,14 @@ export default function VoletSaisonnalite({ sid, series, active, onActive }) {
 
   return (
     <Section
-      eyebrow="Volet" title="Saisonnalité"
-      subtitle="Deux questions distinctes : la saisonnalité existe-t-elle (test de Kruskal-Wallis sur la série détrendée) ? Et de quelle nature est-elle : additive ou multiplicative (graphique saisonnier superposé) ?"
+      eyebrow={t('seasonality.eyebrow')} title={t('seasonality.title')}
+      subtitle={t('seasonality.subtitle')}
     >
       <SeriesActiveChips series={series} active={active} onChange={onActive} />
 
       {nonSeasonal ? (
-        <Alert tone="info" title="Série sans fréquence saisonnière">
-          {e.message_fr} Ce volet est sans objet pour cette série ; vous pouvez continuer.
+        <Alert tone="info" title={t('seasonality.noFrequencyTitle')}>
+          {e.message_fr} {t('seasonality.noFrequencySuffix')}
         </Alert>
       ) : (
         <div className="grid lg:grid-cols-2 gap-5 items-start">
@@ -56,7 +58,7 @@ export default function VoletSaisonnalite({ sid, series, active, onActive }) {
                 <span className="grid place-items-center w-6 h-6 rounded-token bg-accent-weak text-accent shrink-0">
                   <CalendarRange size={13} strokeWidth={2} />
                 </span>
-                <h3 className="text-[14px] font-semibold text-fg flex-1">Profil saisonnier moyen</h3>
+                <h3 className="text-[14px] font-semibold text-fg flex-1">{t('seasonality.meanProfileTitle')}</h3>
                 <InfoPopover entry={exploreInfo.seasonality_existence} />
               </div>
               <SvgFrame svg={e?.available ? e.svg : null} loading={ex.loading} error={ex.error}
@@ -68,11 +70,11 @@ export default function VoletSaisonnalite({ sid, series, active, onActive }) {
               <Skeleton className="w-full rounded-token-md" height={180} />
             ) : e?.available ? (
               <TestCard
-                name="Test de Kruskal-Wallis"
+                name={t('seasonality.kruskalWallisTest')}
                 h0={e.h0_fr} h1={e.h1_fr}
                 stats={[
-                  { label: 'H', value: Number(e.H).toFixed(2) },
-                  { label: 'ddl', value: e.ddl },
+                  { label: t('seasonality.statH'), value: Number(e.H).toFixed(2) },
+                  { label: t('seasonality.statDdl'), value: e.ddl },
                 ]}
                 pValue={e.p_value} reject={e.exists} verdict={e.verdict_fr}
                 info={<InfoPopover entry={exploreInfo.seasonality_existence} />}
@@ -87,7 +89,7 @@ export default function VoletSaisonnalite({ sid, series, active, onActive }) {
                 <span className="grid place-items-center w-6 h-6 rounded-token bg-accent-weak text-accent shrink-0">
                   <Waves size={13} strokeWidth={2} />
                 </span>
-                <h3 className="text-[14px] font-semibold text-fg flex-1">Graphique saisonnier superposé</h3>
+                <h3 className="text-[14px] font-semibold text-fg flex-1">{t('seasonality.overlaidTitle')}</h3>
                 <InfoPopover entry={exploreInfo.seasonality_nature} />
               </div>
               <SvgFrame svg={n?.available ? n.svg : null} loading={na.loading} error={na.error}
@@ -101,9 +103,9 @@ export default function VoletSaisonnalite({ sid, series, active, onActive }) {
               <Card className="p-4">
                 <div className="flex items-center gap-2 mb-2">
                   <Badge tone={n.nature === 'multiplicative' ? 'info' : 'neutral'}>
-                    {n.nature === 'multiplicative' ? 'Multiplicative' : 'Additive'}
+                    {n.nature === 'multiplicative' ? t('seasonality.multiplicative') : t('seasonality.additive')}
                   </Badge>
-                  {n.low_confidence && <span className="text-[11px] text-subtle">confiance limitée (peu d'années)</span>}
+                  {n.low_confidence && <span className="text-[11px] text-subtle">{t('seasonality.lowConfidence')}</span>}
                 </div>
                 <p className="text-[13px] text-muted leading-relaxed">{n.nature_fr}</p>
               </Card>
@@ -112,7 +114,7 @@ export default function VoletSaisonnalite({ sid, series, active, onActive }) {
             ) : null}
 
             {n?.nature_available && n.coherent === false && (
-              <Alert tone="warning" title="Diagnostics à confronter">{n.coherence_fr}</Alert>
+              <Alert tone="warning" title={t('seasonality.diagnosticsToCompare')}>{n.coherence_fr}</Alert>
             )}
           </div>
         </div>

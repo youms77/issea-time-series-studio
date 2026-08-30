@@ -67,6 +67,15 @@ RD_WIDTH_IN <- 6.3   # largeur utile d'une page Word par défaut (marges compris
          "danger" = tk$danger, tk$info)
 }
 
+#' Libellé d'état d'une section, en minuscules (il s'insère dans « Section %s »).
+.rd_state <- function(completeness) {
+  switch(completeness %||% "",
+    "done" = tr_("rp_doc_state_done"),
+    "partial" = tr_("rp_doc_state_partial"),
+    "na" = tr_("rp_doc_state_na"),
+    tr_("rp_doc_state_absent"))
+}
+
 .rd_block <- function(doc, b) {
   tk <- issea_tokens("light")
   type <- b$type %||% ""
@@ -128,9 +137,9 @@ RD_WIDTH_IN <- 6.3   # largeur utile d'une page Word par défaut (marges compris
     doc <- officer::body_add_fpar(doc, officer::fpar(
       officer::ftext(b$name_fr %||% "",
                      officer::fp_text(bold = TRUE, font.size = 11, color = tk$fg))))
-    doc <- officer::body_add_par(doc, sprintf("H0 : %s", b$h0_fr %||% ""), style = "Normal")
-    doc <- officer::body_add_par(doc, sprintf("H1 : %s", b$h1_fr %||% ""), style = "Normal")
-    doc <- officer::body_add_par(doc, sprintf("Statistique : %s · p : %s",
+    doc <- officer::body_add_par(doc, tr_("rp_doc_h0", b$h0_fr %||% ""), style = "Normal")
+    doc <- officer::body_add_par(doc, tr_("rp_doc_h1", b$h1_fr %||% ""), style = "Normal")
+    doc <- officer::body_add_par(doc, tr_("rp_doc_stat_p",
                                               b$stat_fr %||% "", b$p_fr %||% ""), style = "Normal")
     return(officer::body_add_par(doc, b$verdict_fr %||% "", style = "Normal"))
   }
@@ -151,24 +160,23 @@ report_render_docx <- function(model, out_path) {
 
   # --- Couverture ---
   doc <- officer::body_add_fpar(doc, officer::fpar(
-    officer::ftext("ISSEA TIME SERIES STUDIO · RAPPORT D'ANALYSE",
+    officer::ftext(toupper(tr_("rp_doc_eyebrow")),
                    officer::fp_text(font.size = 9, color = tk$fg_subtle, bold = TRUE))))
   doc <- officer::body_add_par(doc, m$title_fr, style = "heading 1")
 
   sub <- if (nzchar(m$author_fr %||% ""))
-    sprintf("%s · Généré le %s", m$author_fr, m$generated_at)
-    else sprintf("Généré le %s", m$generated_at)
+    sprintf("%s · %s", m$author_fr, tr_("rp_doc_generated", m$generated_at))
+    else tr_("rp_doc_generated", m$generated_at)
   doc <- officer::body_add_fpar(doc, officer::fpar(
     officer::ftext(sub, officer::fp_text(font.size = 10, color = tk$fg_muted))))
   doc <- officer::body_add_fpar(doc, officer::fpar(
-    officer::ftext(sprintf("Jeu de données %s · fréquence %s · %s · %s observations",
-                           m$dataset_fr, m$frequency_fr, m$period_fr, m$n_obs),
+    officer::ftext(tr_("rp_doc_meta", m$dataset_fr, m$frequency_fr, m$period_fr, m$n_obs),
                    officer::fp_text(font.size = 10, color = tk$fg_muted))))
 
   if (length(model$gaps_fr) > 0) {
     doc <- officer::body_add_par(doc, "", style = "Normal")
     doc <- officer::body_add_fpar(doc, officer::fpar(
-      officer::ftext("Rapport partiel",
+      officer::ftext(tr_("rp_doc_partial"),
                      officer::fp_text(bold = TRUE, font.size = 11, color = tk$warning))))
     doc <- officer::body_add_par(doc, paste(model$gaps_fr, collapse = " "), style = "Normal")
   }
@@ -176,11 +184,10 @@ report_render_docx <- function(model, out_path) {
   # --- Sommaire (statique : les champs TOC de Word exigent une actualisation
   #     manuelle à l'ouverture, ce qu'on ne peut pas demander au lecteur) ---
   included <- Filter(function(s) isTRUE(s$included), model$sections)
-  doc <- officer::body_add_par(doc, "Sommaire", style = "heading 2")
+  doc <- officer::body_add_par(doc, tr_("rp_html_toc"), style = "heading 2")
   for (i in seq_along(included)) {
     s <- included[[i]]
-    etat <- switch(s$completeness, "done" = "couverte", "partial" = "partielle",
-                   "na" = "sans objet", "non couverte")
+    etat <- .rd_state(s$completeness)
     doc <- officer::body_add_par(doc, sprintf("%d. %s (%s)", i, s$title_fr, etat),
                                  style = "Normal")
   }
@@ -189,11 +196,10 @@ report_render_docx <- function(model, out_path) {
   for (i in seq_along(included)) {
     s <- included[[i]]
     doc <- officer::body_add_break(doc)
-    etat <- switch(s$completeness, "done" = "couverte", "partial" = "partielle",
-                   "na" = "sans objet", "non couverte")
+    etat <- .rd_state(s$completeness)
     doc <- officer::body_add_par(doc, sprintf("%d. %s", i, s$title_fr), style = "heading 1")
     doc <- officer::body_add_fpar(doc, officer::fpar(
-      officer::ftext(sprintf("Section %s", etat),
+      officer::ftext(tr_("rp_doc_section_state", etat),
                      officer::fp_text(font.size = 9, italic = TRUE, color = tk$fg_subtle))))
     for (b in s$blocks) doc <- .rd_block(doc, b)
   }
@@ -201,21 +207,15 @@ report_render_docx <- function(model, out_path) {
   # --- Annexe : journal des décisions ---
   if (!is.null(model$decisions_block)) {
     doc <- officer::body_add_break(doc)
-    doc <- officer::body_add_par(doc, "Annexe : Journal des décisions", style = "heading 1")
-    doc <- officer::body_add_par(doc, paste(
-      "Ce journal retrace les choix effectués au cours de l'analyse, dans l'ordre où ils ont",
-      "été faits. Il est ce qui rend le rapport reproductible : une conclusion sans les",
-      "décisions qui y mènent n'est pas vérifiable."), style = "Normal")
+    doc <- officer::body_add_par(doc, tr_("rp_doc_annex_title"), style = "heading 1")
+    doc <- officer::body_add_par(doc, tr_("rp_doc_annex_intro"), style = "Normal")
     doc <- .rd_block(doc, model$decisions_block)
   }
 
   # --- Pied ---
   doc <- officer::body_add_par(doc, "", style = "Normal")
   doc <- officer::body_add_fpar(doc, officer::fpar(
-    officer::ftext(paste(
-      "Rapport produit automatiquement par ISSEA Time Series Studio à partir de la mémoire",
-      "d'analyse de la session. Tous les chiffres proviennent des calculs effectués au cours",
-      "du parcours : aucun n'a été recalculé ni estimé pour ce document."),
+    officer::ftext(tr_("rp_doc_footer"),
       officer::fp_text(font.size = 8, color = tk$fg_subtle))))
 
   print(doc, target = out_path)

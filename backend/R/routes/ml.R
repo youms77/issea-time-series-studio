@@ -72,7 +72,7 @@ function(req, res) {
     rec <- runs_get(sid, as.character(body$run_id %||% "")[1])
     if (is.null(rec) || !identical(rec$meta$module, "ml"))
       return(clean_for_json(list(available = TRUE, ok = FALSE, replot = TRUE,
-        message_fr = "Rien à redessiner : ce modèle entraîné n'est plus en mémoire.")))
+        message_fr = tr_("ml_nothing_to_replot"))))
     mode <- .exp_mode(body$theme)
     w <- .exp_dim(body$width_in, 8); h_in <- .exp_dim(body$height_in, 3.4)
     return(clean_for_json(list(available = TRUE, ok = TRUE, replot = TRUE,
@@ -82,9 +82,13 @@ function(req, res) {
 
   model_id <- as.character(body$model_id %||% "")[1]
   m <- ml_registry_find(model_id)
+  # Le registre est la source FRANÇAISE : tout appelant de ml_registry_find()
+  # doit localiser, sinon le nom du modèle repart en français dans le run
+  # stocké, la spécification affichée et le journal des décisions.
+  if (!is.null(m)) m <- ml_model_localize(m)
   if (is.null(m)) {
     res$status <- 400
-    return(clean_for_json(list(error = TRUE, message_fr = "Modèle ML inconnu.")))
+    return(clean_for_json(list(error = TRUE, message_fr = tr_("ml_unknown_model"))))
   }
   av <- model_availability(m)
   if (!isTRUE(av$available)) {
@@ -117,8 +121,8 @@ function(req, res) {
   final_fit <- tryCatch(ml_fit(model_id, full$df, full$feature_cols, params), error = function(e) e)
   if (inherits(final_fit, "error")) {
     res$status <- 400
-    return(clean_for_json(list(error = TRUE, message_fr = sprintf(
-      "L'entraînement final (sur tout le train) a échoué : %s", conditionMessage(final_fit)))))
+    return(clean_for_json(list(error = TRUE,
+      message_fr = tr_("ml_final_fit_failed", conditionMessage(final_fit)))))
   }
   importance <- ml_variable_importance(model_id, final_fit, full$feature_cols)
   spec_fr <- ml_spec_fr(model_id, m$label_fr, params, length(full$feature_cols))
@@ -146,12 +150,11 @@ function(req, res) {
     aic = NA_real_, bic = NA_real_, hypotheses_status = NA_character_,
     at = format(Sys.time(), "%Y-%m-%dT%H:%M:%S")))
   ctx_mark_visited(sid, "ml")
-  ctx_log_decision(sid, "ml", sprintf(
-    "Modèle ML entraîné : %s sur %s (validation glissante, %d origine(s), h=%d), RMSE %s vs naïve saisonnière %s (%s la naïve saisonnière).",
+  ctx_log_decision(sid, "ml", tr_("ml_log_train",
     m$label_fr, s, cv$n_origins, cv$h,
     formatC(metrics$model$rmse$mean, digits = 4, format = "g"),
     formatC(metrics$snaive$rmse$mean, digits = 4, format = "g"),
-    if (beats_snaive) "bat" else "ne bat pas"))
+    if (beats_snaive) tr_("ml_log_beats") else tr_("ml_log_not_beats")))
 
   clean_for_json(list(available = TRUE, run_id = run_id, model_id = model_id, label_fr = m$label_fr,
     series = s, spec_fr = spec_fr, config = config, params = params,
@@ -169,14 +172,14 @@ function(req, res) {
   sid <- body$sid
   if (is.null(sid) || !session_exists(sid)) {
     res$status <- 404
-    return(clean_for_json(list(error = TRUE, message_fr = "Session introuvable ou expirée. Importez de nouveau vos données.")))
+    return(clean_for_json(list(error = TRUE, message_fr = tr_("ml_session_expired"))))
   }
   run_id <- as.character(body$run_id %||% "")[1]
   rec <- runs_get(sid, run_id)
   if (is.null(rec) || !identical(rec$meta$module, "ml")) {
     res$status <- 404
     return(clean_for_json(list(error = TRUE,
-      message_fr = "Modèle ML introuvable : il a peut-être expiré (session de 4 h) ou le run_id est invalide. Réentraînez le modèle.")))
+      message_fr = tr_("ml_run_not_found"))))
   }
   mode <- .exp_mode(body$theme)
   w <- .exp_dim(body$width_in, 8); h_in <- .exp_dim(body$height_in, 3.2)
@@ -203,14 +206,14 @@ function(req, res) {
     if (!is.null(ljb)) {
       reject <- unname(ljb$p.value) < 0.05
       tests[[length(tests) + 1L]] <- list(id = "ljung_box_h1",
-        label_fr = "Ljung-Box sur les erreurs à un pas",
-        h0_fr = "Les erreurs de prévision à un pas ne sont pas autocorrélées.",
-        h1_fr = "Il reste une structure temporelle exploitable dans les erreurs.",
+        label_fr = tr_("ml_lb_label"),
+        h0_fr = tr_("ml_lb_h0"),
+        h1_fr = tr_("ml_lb_h1"),
         stats = list(list(label = "Q", value = round(unname(ljb$statistic), 3))),
         p_value = unname(ljb$p.value), reject = reject, status = if (reject) "warning" else "ok",
         message_fr = if (reject)
-          "Autocorrélation résiduelle détectée : une structure temporelle reste non captée ; augmentez les retards ou la fenêtre glissante."
-          else "Pas d'autocorrélation résiduelle notable sur les erreurs à un pas.")
+          tr_("ml_lb_reject")
+          else tr_("ml_lb_ok"))
     }
   }
   svgs$errors_by_origin <- gg_render(plot_ml_errors_by_origin(origin_dates, errors_by_origin, mode), w, h_in, mode = mode)
@@ -222,8 +225,8 @@ function(req, res) {
     degrade <- mean(utils::tail(errors_by_origin, half)) > 1.15 * mean(utils::head(errors_by_origin, half))
   }
   degrade_fr <- if (degrade)
-    "L'erreur par origine s'aggrave sur la seconde moitié de la période de validation : le modèle se dégrade dans le temps (dérive possible, ou tendance qui s'éloigne du domaine observé)."
-    else "L'erreur par origine ne montre pas de dégradation nette dans le temps."
+    tr_("ml_degradation_yes")
+    else tr_("ml_degradation_no")
 
   # REDESSIN : tout ce qui précède est un recalcul déterministe et bon marché à
   # partir des plis déjà stockés, mais la journalisation, elle, ne doit pas être
@@ -235,11 +238,12 @@ function(req, res) {
       run_id = run_id, svgs = svgs, width = w, height = h_in)))
   }
 
-  ctx_log_decision(sid, "ml", sprintf("Diagnostics ML de « %s » : %s",
-    rec$meta$label_fr %||% rec$model_id, if (degrade) "dégradation dans le temps observée" else "pas de dégradation nette"))
+  ctx_log_decision(sid, "ml", tr_("ml_log_diagnostics",
+    .ml_run_label(rec),
+    if (degrade) tr_("ml_log_degraded") else tr_("ml_log_not_degraded")))
 
   clean_for_json(list(available = TRUE, run_id = run_id, model_id = rec$model_id,
-    label_fr = rec$meta$label_fr, tests = tests, degradation = degrade, degradation_fr = degrade_fr,
+    label_fr = .ml_run_label(rec), tests = tests, degradation = degrade, degradation_fr = degrade_fr,
     svgs = svgs, width = w, height = h_in))
 }
 
@@ -252,7 +256,7 @@ function(req, res) {
   sid <- body$sid
   if (is.null(sid) || !session_exists(sid)) {
     res$status <- 404
-    return(clean_for_json(list(error = TRUE, message_fr = "Session introuvable ou expirée. Importez de nouveau vos données.")))
+    return(clean_for_json(list(error = TRUE, message_fr = tr_("ml_session_expired"))))
   }
   ctx <- ctx_get(sid)
   clean_for_json(list(models = ctx$models %||% list()))

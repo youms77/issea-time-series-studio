@@ -1,0 +1,53 @@
+{
+  "sectionTitle": "9-step journey",
+  "steps": {
+    "import": {
+      "label": "Import",
+      "question": "What data will I analyze?",
+      "prereq": "Sign in to start an analysis."
+    },
+    "explore": {
+      "label": "Exploration",
+      "question": "What does this series tell us?",
+      "questionPlural": "What do these series tell us, and do they move together?",
+      "prereq": "Import data first."
+    },
+    "prepare": {
+      "label": "Preparation",
+      "question": "What problems do I need to fix?",
+      "questionPlural": "What problems do I need to fix, for each series and for the system?",
+      "prereq": "Go through the Exploration step first."
+    },
+    "stationarity": {
+      "label": "Stationarity",
+      "question": "What is the nature of this series, and how do I make it compatible with the models?",
+      "questionPlural": "What is the nature of these series, and what does their system allow as a model?",
+      "prereq": "Go through the Preparation step first."
+    },
+    "econometrics": {
+      "label": "Econometric modeling",
+      "question": "Which model fits best?",
+      "prereq": "Reach a stationarity verdict first (or assume one)."
+    },
+    "ml": {
+      "label": "Machine Learning",
+      "question": "Does an algorithmic model do better?",
+      "prereq": "Reach a stationarity verdict first (or assume one)."
+    },
+    "forecast": {
+      "label": "Forecast & Comparison",
+      "question": "Can I trust these models, and what will probably happen?",
+      "prereq": "Estimate at least one model (step 5 or 6)."
+    },
+    "dynamics": {
+      "label": "Dynamic analysis",
+      "question": "How do the variables interact over time?",
+      "prereq": "Estimate a multivariate model (VAR or VECM)."
+    },
+    "report": {
+      "label": "Report",
+      "question": "How do I honestly report what I found?",
+      "prereq": "Finish at least the Exploration step."
+    }
+  }
+}

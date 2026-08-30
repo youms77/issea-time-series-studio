@@ -3,10 +3,12 @@
    ========================================================================== */
 
 import { Link } from 'react-router-dom'
+import { useTranslation } from 'react-i18next'
 import { Linkedin, Mail, MessageCircle } from 'lucide-react'
 
 export default function Footer() {
   const year = new Date().getFullYear()
+  const { t } = useTranslation('home')
 
   return (
     <footer className="relative pt-14 pb-8 bg-surface-2">
@@ -20,25 +22,24 @@ export default function Footer() {
               <span className="font-semibold text-[16px] tracking-tight text-fg">ISSEA · Time Series Studio</span>
             </div>
             <p className="mt-4 text-[13px] text-muted max-w-xs leading-relaxed">
-              Institut Sous-Régional de Statistique et d'Économie Appliquée. Analyser et prévoir
-              les séries temporelles, en comprenant chaque décision.
+              {t('footer.tagline')}
             </p>
           </div>
 
           <div>
-            <div className="eyebrow mb-3">Le parcours</div>
+            <div className="eyebrow mb-3">{t('footer.journeyTitle')}</div>
             <ul className="space-y-2 text-[13px]">
-              <FooterLink href="#parcours">Les 9 étapes</FooterLink>
-              <FooterLink href="#principes">Principes</FooterLink>
-              <FooterTo to="/login">Commencer une analyse</FooterTo>
+              <FooterLink href="#parcours">{t('footer.nineSteps')}</FooterLink>
+              <FooterLink href="#principes">{t('footer.principles')}</FooterLink>
+              <FooterTo to="/login">{t('footer.start')}</FooterTo>
             </ul>
           </div>
 
           <div>
-            <div className="eyebrow mb-3">Ressources</div>
+            <div className="eyebrow mb-3">{t('footer.resources')}</div>
             <ul className="space-y-2 text-[13px]">
-              <FooterTo to="/about">À propos</FooterTo>
-              <FooterTo to="/about">Donner un avis</FooterTo>
+              <FooterTo to="/about">{t('footer.about')}</FooterTo>
+              <FooterTo to="/about">{t('footer.feedback')}</FooterTo>
             </ul>
           </div>
 
@@ -46,7 +47,7 @@ export default function Footer() {
               onglet neuf ; `rel="noreferrer"` évite de transmettre l'URL de
               provenance au site de destination. */}
           <div className="col-span-2 lg:col-span-1">
-            <div className="eyebrow mb-3">Me contacter</div>
+            <div className="eyebrow mb-3">{t('footer.contact')}</div>
             <ul className="space-y-2.5 text-[13px]">
               <ContactLink href="https://linkedin.com" icon={Linkedin} label="LinkedIn" external />
               <ContactLink href="mailto:youmbi.jordan77@gmail.com" icon={Mail} label="youmbi.jordan77@gmail.com" />
@@ -56,10 +57,10 @@ export default function Footer() {
         </div>
 
         <div className="border-t border-border pt-6 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 text-[12px] font-mono text-subtle">
-          <div>© {year} ISSEA · Yaoundé, Cameroun</div>
+          <div>{t('footer.copyright', { year })}</div>
           <div className="flex items-center gap-2">
             <span className="w-1.5 h-1.5 rounded-full bg-success" />
-            Plateforme pédagogique
+            {t('footer.badge')}
           </div>
         </div>
       </div>

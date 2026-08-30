@@ -1,0 +1,81 @@
+{
+  "hero": {
+    "eyebrow": "Time series analysis & forecasting · ISSEA",
+    "titlePart1": "The complete study of a time series, without writing code,",
+    "titleHighlight": "understanding",
+    "titlePart2": "every decision.",
+    "subtitle": "A guided 9-step journey, from import to report. The platform doesn't just produce models:",
+    "subtitleHighlight": "it accompanies the scientific reasoning that leads to them.",
+    "cta": "Start an analysis",
+    "discover": "Discover the journey",
+    "steps": ["Import", "Exploration", "Preparation", "Stationarity", "Modeling", "Forecast", "Report"]
+  },
+  "journeySection": {
+    "eyebrow": "The journey",
+    "title": "Nine ordered steps. Each answers a scientific question.",
+    "subtitle": "This is not a series of independent modules: each step builds on the conclusions of the previous ones, and unlocks once its prerequisites are met."
+  },
+  "features": {
+    "eyebrow": "Principles",
+    "title": "Explain, justify, question: not just compute.",
+    "quote": "“All models are wrong, but some are useful.”",
+    "quoteAuthor": "George E. P. Box",
+    "principles": {
+      "memory": {
+        "title": "Analysis memory",
+        "copy": "Anomalies, transformations, tests and decisions are logged, and drive model recommendations and the report."
+      },
+      "lockedTest": {
+        "title": "Locked test set",
+        "copy": "Reserved right at import, by a time-based split. Evaluating it is an explicit, irreversible action: no information leakage."
+      },
+      "pedagogy": {
+        "title": "Active learning",
+        "copy": "Every test shows its H0/H1 hypotheses and a clear verdict. Socratic questions build reasoning."
+      },
+      "guardrails": {
+        "title": "Methodological guardrails",
+        "copy": "Rolling-origin validation, breaks re-injected into the tests, honest comparisons on the test set."
+      }
+    }
+  },
+  "stats": {
+    "eyebrow": "At a glance",
+    "title": "The platform in brief.",
+    "subtitle": "Designed for the complete study of a series, from raw data to a reproducible report.",
+    "items": {
+      "steps": { "label": "Guided steps", "sub": "From import to final report" },
+      "memory": { "label": "Analysis memory", "sub": "The thread running through the journey" },
+      "series": { "label": "Importable series", "sub": "CSV · Excel · wide format" },
+      "themes": { "label": "Themes", "sub": "Light and dark, your choice" }
+    }
+  },
+  "cta": {
+    "eyebrow": "Ready to start?",
+    "title": "Import your first series. The journey guides you.",
+    "subtitle": "No installation, no code. Load a file and let the platform accompany you, step by step, all the way to the final report.",
+    "start": "Start an analysis",
+    "learnMore": "Learn more"
+  },
+  "footer": {
+    "tagline": "Sub-Regional Institute of Statistics and Applied Economics. Analyzing and forecasting time series, while understanding every decision.",
+    "journeyTitle": "The journey",
+    "nineSteps": "The 9 steps",
+    "principles": "Principles",
+    "start": "Start an analysis",
+    "resources": "Resources",
+    "about": "About",
+    "feedback": "Give feedback",
+    "contact": "Contact me",
+    "badge": "Educational platform",
+    "copyright": "© {{year}} ISSEA · Yaoundé, Cameroon"
+  },
+  "authStatus": {
+    "login": "Sign in",
+    "connectedTitle": "Sign-in status",
+    "connected": "Signed in",
+    "connectedToApp": "Signed in to the app",
+    "resume": "Resume my analysis",
+    "logout": "Sign out"
+  }
+}

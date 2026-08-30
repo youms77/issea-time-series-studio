@@ -17,6 +17,7 @@
    ========================================================================== */
 
 import { useCallback, useEffect, useMemo, useState } from 'react'
+import { useTranslation } from 'react-i18next'
 import { useNavigate } from 'react-router-dom'
 import { ArrowRight, Waves, Sigma, Network, Activity, Boxes } from 'lucide-react'
 import PageShell from '../../components/shell/PageShell.jsx'
@@ -35,6 +36,7 @@ import { asArray } from '../../components/econometrics/util.js'
 const MODULE_ICON = { lissage: Waves, univarie: Sigma, multivarie: Network, volatilite: Activity, avance: Boxes }
 
 export default function Econometrics() {
+  const { t } = useTranslation('econometrics')
   const { sid, requestGoTo, refresh } = useJourney()
   const navigate = useNavigate()
   const { theme } = useTheme()
@@ -60,7 +62,7 @@ export default function Econometrics() {
         if (!stDone) { setLoadError('unstationarized'); return }
         setCtx(c); setRegistry(reg)
       })
-      .catch((e) => { if (!cancel) setLoadError(e?.message || 'Chargement impossible.') })
+      .catch((e) => { if (!cancel) setLoadError(e?.message || t('page.loadErrorFallback')) })
     return () => { cancel = true }
   }, [sid])
 
@@ -96,11 +98,15 @@ export default function Econometrics() {
     <PageShell
       title={step.label}
       question={step.question}
-      eyebrow={`Étape ${step.num} / 9`}
+      eyebrow={t('common:step.ofNine', { num: step.num })}
       description={
         ctx
-          ? `${ctx.meta.dataset_name} · ${ctx.meta.n_series} série(s) · ${ctx.meta.frequency_fr || ctx.meta.frequency}. L'analyse guide le modèle : les recommandations dérivent de la mémoire d'analyse, chaque hypothèse est vérifiée sur les résidus.`
-          : 'Quel modèle est le plus adapté ?'
+          ? t('page.description', {
+              dataset: ctx.meta.dataset_name,
+              count: ctx.meta.n_series,
+              freq: ctx.meta.frequency_fr || ctx.meta.frequency,
+            })
+          : t('page.defaultQuestion')
       }
     >
       {children}
@@ -108,21 +114,21 @@ export default function Econometrics() {
   )
 
   if (loadError === 'empty') {
-    return header(<Alert tone="info" title="Rien à modéliser pour l'instant">Importez d’abord un jeu de données pour démarrer le parcours.</Alert>)
+    return header(<Alert tone="info" title={t('page.emptyTitle')}>{t('page.emptyBody')}</Alert>)
   }
   if (loadError === 'unstationarized') {
     return header(
-      <Alert tone="info" title="Posez d'abord un verdict de stationnarité">
-        La modélisation lit le verdict de stationnarité (nature de la série, ordres d/D, ruptures confirmées) pour recommander et pré-remplir les modèles.
+      <Alert tone="info" title={t('page.unstationarizedTitle')}>
+        {t('page.unstationarizedBody')}
         <div className="mt-3">
           <Button icon={ArrowRight} iconRight variant="secondary" size="sm" onClick={() => navigate('/stationarity')}>
-            Aller à la stationnarisation
+            {t('page.goToStationarity')}
           </Button>
         </div>
       </Alert>,
     )
   }
-  if (loadError) return header(<Alert tone="danger" title="Chargement impossible">{loadError}</Alert>)
+  if (loadError) return header(<Alert tone="danger" title={t('page.loadErrorTitle')}>{loadError}</Alert>)
   if (!ctx || !registry) return header(<Skeleton className="w-full rounded-token-md" height={360} />)
 
   const tabItems = modules.map((m) => ({ value: m.id, label: m.label_fr, icon: MODULE_ICON[m.id] }))
@@ -157,9 +163,9 @@ export default function Econometrics() {
       </div>
 
       <div className="mt-10 flex flex-wrap items-center justify-between gap-3 border-t border-border pt-5">
-        <ArrowLink onClick={() => requestGoTo('forecast')}>Aller directement à la prévision</ArrowLink>
+        <ArrowLink onClick={() => requestGoTo('forecast')}>{t('page.goToForecast')}</ArrowLink>
         <Button icon={ArrowRight} iconRight onClick={() => requestGoTo('ml')}>
-          Passer au Machine Learning
+          {t('page.goToMl')}
         </Button>
       </div>
 

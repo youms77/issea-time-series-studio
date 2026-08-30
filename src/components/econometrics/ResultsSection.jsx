@@ -8,6 +8,7 @@
    de cointégration normalisée). Aucune métrique de test ici (réservée à l'étape 7).
    ========================================================================== */
 
+import { useTranslation } from 'react-i18next'
 import { Sigma, Activity, GitBranch } from 'lucide-react'
 import { Card, CardHeader, CardBody, Badge } from '../shared/ui.jsx'
 import DataGrid from '../shared/DataGrid.jsx'
@@ -29,6 +30,7 @@ function StatTile({ label, value, info }) {
 }
 
 function CoefTable({ coefs }) {
+  const { t } = useTranslation('econometrics')
   const rows = asArray(coefs).map((c) => ({
     term: c.term_fr || c.term,
     estimate: c.estimate,
@@ -39,21 +41,22 @@ function CoefTable({ coefs }) {
   return (
     <DataGrid
       columns={[
-        { key: 'term', label: 'Terme', type: 'text' },
-        { key: 'estimate', label: 'Estimation', type: 'numeric' },
-        { key: 'std_error', label: 'Écart-type', type: 'numeric' },
-        { key: 'statistic', label: 'Statistique', type: 'numeric' },
+        { key: 'term', label: t('results.colTerm'), type: 'text' },
+        { key: 'estimate', label: t('results.colEstimate'), type: 'numeric' },
+        { key: 'std_error', label: t('results.colStdError'), type: 'numeric' },
+        { key: 'statistic', label: t('results.colStatistic'), type: 'numeric' },
         { key: 'p_value', label: 'p-value', type: 'numeric' },
       ]}
       rows={rows}
       maxHeight={280}
       dense
-      empty="Ce modèle n'expose pas de tableau de coefficients (lissage descriptif)."
+      empty={t('results.coefEmpty')}
     />
   )
 }
 
 export default function ResultsSection({ run }) {
+  const { t } = useTranslation('econometrics')
   if (!run) return null
   const cr = run.criteria || {}
   const ex = run.extras || {}
@@ -65,10 +68,10 @@ export default function ResultsSection({ run }) {
   return (
     <div className="space-y-5">
       <Card>
-        <CardHeader aside={run.spec_fr}>Résultats de l’estimation</CardHeader>
+        <CardHeader aside={run.spec_fr}>{t('results.title')}</CardHeader>
         <CardBody className="space-y-5">
           <p className="text-[12.5px] text-muted leading-relaxed">
-            {run.note_fr} <span className="text-subtle">Échelle : {run.scale_fr}.</span>
+            {run.note_fr} <span className="text-subtle">{t('results.scale', { scale: run.scale_fr })}</span>
           </p>
 
           {/* Critères d'information */}
@@ -76,18 +79,18 @@ export default function ResultsSection({ run }) {
             <StatTile label="AIC" value={fmtNum(cr.aic, 2)} />
             <StatTile label="AICc" value={fmtNum(cr.aicc, 2)} />
             <StatTile label="BIC" value={fmtNum(cr.bic, 2)} />
-            <StatTile label="log-vraisemblance" value={fmtNum(cr.loglik, 2)} />
+            <StatTile label={t('results.tileLoglik')} value={fmtNum(cr.loglik, 2)} />
             {cr.sigma2 != null && isFinite(cr.sigma2) && <StatTile label="σ²" value={fmtNum(cr.sigma2, 5)} />}
             {ex.half_life != null && isFinite(ex.half_life) && (
-              <StatTile label="demi-vie (périodes)" value={fmtNum(ex.half_life, 2)}
+              <StatTile label={t('results.tileHalfLife')} value={fmtNum(ex.half_life, 2)}
                 info={<InfoPopover entry={econometricsInfo.half_life} />} />
             )}
             {ex.persistence != null && isFinite(ex.persistence) && (
-              <StatTile label="persistance α+β" value={fmtNum(ex.persistence, 4)}
+              <StatTile label={t('results.tilePersistence')} value={fmtNum(ex.persistence, 4)}
                 info={<InfoPopover entry={econometricsInfo.garch_persistence} />} />
             )}
             {ex.unconditional_variance != null && isFinite(ex.unconditional_variance) && (
-              <StatTile label="variance non cond." value={fmtNum(ex.unconditional_variance, 6)} />
+              <StatTile label={t('results.tileUncondVariance')} value={fmtNum(ex.unconditional_variance, 6)} />
             )}
           </div>
 
@@ -97,7 +100,7 @@ export default function ResultsSection({ run }) {
           {/* xreg utilisées */}
           {asArray(run.xreg?.labels).length > 0 && (
             <div className="text-[12px] text-muted">
-              <span className="eyebrow">Variables explicatives incluses</span>
+              <span className="eyebrow">{t('results.xregEyebrow')}</span>
               <div className="mt-1.5 flex flex-wrap gap-1.5">
                 {asArray(run.xreg.labels).map((l, i) => <Badge key={i} tone="accent">{l}</Badge>)}
               </div>
@@ -105,7 +108,7 @@ export default function ResultsSection({ run }) {
           )}
           {asArray(run.xreg?.dropped).length > 0 && (
             <p className="text-[12px] text-[var(--warning)]">
-              {asArray(run.xreg.dropped).length} indicatrice(s) hors de la fenêtre d’estimation, écartée(s).
+              {t('results.xregDropped', { count: asArray(run.xreg.dropped).length })}
             </p>
           )}
         </CardBody>
@@ -114,18 +117,18 @@ export default function ResultsSection({ run }) {
       {/* Équations du VAR */}
       {equations.length > 0 && (
         <Card>
-          <CardHeader aside={`${equations.length} équation(s)`}>Équations du VAR</CardHeader>
+          <CardHeader aside={t('results.varEquationsAside', { count: equations.length })}>{t('results.varEquations')}</CardHeader>
           <CardBody className="space-y-4">
             {ex.stability_roots && (
               <p className="text-[12.5px] text-muted flex items-center gap-2">
                 <GitBranch size={14} strokeWidth={1.8} />
-                Stabilité : {ex.stable ? 'toutes les racines sont dans le cercle unité (VAR stable).' : 'une racine ≥ 1 : VAR instable.'}
+                {t('results.stabilityLabel')}{ex.stable ? t('results.stabilityStable') : t('results.stabilityUnstable')}
                 <InfoPopover entry={econometricsInfo.var_model} />
               </p>
             )}
             {equations.map((eq, i) => (
               <div key={i}>
-                <div className="text-[12.5px] font-medium text-fg mb-1.5">Équation de « {eq.label || eq.series} »</div>
+                <div className="text-[12.5px] font-medium text-fg mb-1.5">{t('results.equationOf', { name: eq.label || eq.series })}</div>
                 <CoefTable coefs={eq.coefs} />
               </div>
             ))}
@@ -136,7 +139,7 @@ export default function ResultsSection({ run }) {
       {/* Relation de cointégration (VECM) */}
       {coint.length > 0 && (
         <Card>
-          <CardHeader aside="Johansen">Relation(s) de cointégration normalisée(s)
+          <CardHeader aside="Johansen">{t('results.cointTitle')}
           </CardHeader>
           <CardBody className="space-y-3">
             {coint.map((rel, i) => (
@@ -151,9 +154,9 @@ export default function ResultsSection({ run }) {
             {trace.length > 0 && (
               <DataGrid
                 columns={[
-                  { key: 'hypothese', label: 'Hypothèse', type: 'text' },
-                  { key: 'statistique', label: 'Trace', type: 'numeric' },
-                  { key: 'cv5', label: 'Valeur critique 5%', type: 'numeric' },
+                  { key: 'hypothese', label: t('results.colHypothesis'), type: 'text' },
+                  { key: 'statistique', label: t('results.colTrace'), type: 'numeric' },
+                  { key: 'cv5', label: t('results.colCv5'), type: 'numeric' },
                 ]}
                 rows={trace.map((r) => ({ hypothese: r.hypothese, statistique: r.statistique, cv5: r.cv5 }))}
                 dense maxHeight={200}
@@ -166,18 +169,18 @@ export default function ResultsSection({ run }) {
       {/* Graphiques */}
       {(svgs.fitted_observed || svgs.inverse_roots || svgs.volatility || svgs.regime_probs || svgs.stability) && (
         <Card>
-          <CardHeader>Graphiques</CardHeader>
+          <CardHeader>{t('results.chartsTitle')}</CardHeader>
           <CardBody className="space-y-5">
             {svgs.fitted_observed && (
               <figure>
-                <figcaption className="text-[12px] text-muted mb-1.5">Ajusté vs observé (échantillon d’estimation)</figcaption>
+                <figcaption className="text-[12px] text-muted mb-1.5">{t('results.capFittedObserved')}</figcaption>
                 <SvgFrame svg={svgs.fitted_observed} height={260} />
               </figure>
             )}
             {svgs.volatility && (
               <figure>
                 <figcaption className="text-[12px] text-muted mb-1.5 flex items-center gap-1.5">
-                  <Activity size={13} strokeWidth={1.8} /> Volatilité conditionnelle estimée (σₜ)
+                  <Activity size={13} strokeWidth={1.8} /> {t('results.capVolatility')}
                 </figcaption>
                 <SvgFrame svg={svgs.volatility} height={240} />
               </figure>
@@ -186,7 +189,7 @@ export default function ResultsSection({ run }) {
               {svgs.inverse_roots && (
                 <figure>
                   <figcaption className="text-[12px] text-muted mb-1.5 flex items-center gap-1.5">
-                    <Sigma size={13} strokeWidth={1.8} /> Racines inverses (cercle unité)
+                    <Sigma size={13} strokeWidth={1.8} /> {t('results.capInverseRoots')}
                     <InfoPopover entry={econometricsInfo.inverse_roots} />
                   </figcaption>
                   <SvgFrame svg={svgs.inverse_roots} height={240} />
@@ -194,14 +197,14 @@ export default function ResultsSection({ run }) {
               )}
               {svgs.stability && (
                 <figure>
-                  <figcaption className="text-[12px] text-muted mb-1.5">Modules des racines (stabilité VAR)</figcaption>
+                  <figcaption className="text-[12px] text-muted mb-1.5">{t('results.capStability')}</figcaption>
                   <SvgFrame svg={svgs.stability} height={240} />
                 </figure>
               )}
               {svgs.regime_probs && (
                 <figure className="lg:col-span-2">
                   <figcaption className="text-[12px] text-muted mb-1.5 flex items-center gap-1.5">
-                    Probabilités lissées des régimes
+                    {t('results.capRegimeProbs')}
                     <InfoPopover entry={econometricsInfo.markov_switching} />
                   </figcaption>
                   <SvgFrame svg={svgs.regime_probs} height={240} />

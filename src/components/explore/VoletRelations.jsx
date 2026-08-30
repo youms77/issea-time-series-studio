@@ -15,6 +15,7 @@
    ========================================================================== */
 
 import { useCallback, useEffect, useState } from 'react'
+import { useTranslation } from 'react-i18next'
 import { Network } from 'lucide-react'
 import { Section, Card, Alert, Badge } from '../shared/ui.jsx'
 import GgPlot from '../shared/GgPlot.jsx'
@@ -25,6 +26,7 @@ import { asArray, asText } from '../../lib/normalize.js'
 import { api } from '../../lib/api.js'
 
 export default function VoletRelations({ sid, seriesList, selected, onSelectedChange }) {
+  const { t } = useTranslation('explore')
   const [meta, setMeta] = useState(null)
 
   /* `fetcher` DOIT avoir une reference stable : ChartFrame le met dans les
@@ -55,8 +57,8 @@ export default function VoletRelations({ sid, seriesList, selected, onSelectedCh
 
   return (
     <Section
-      eyebrow="Volet transversal" title="Relations entre séries"
-      subtitle="Vos séries partagent-elles une trajectoire commune ? La question qui compte vraiment, celle d'une relation de long terme entre elles, ne se lit pas sur un graphique : elle se teste par la cointégration, une fois les séries stationnarisées. Ici, la première lecture du système."
+      eyebrow={t('relations.eyebrow')} title={t('relations.title')}
+      subtitle={t('relations.subtitle')}
     >
       <SeriesChips series={seriesList} selected={selected} onChange={onSelectedChange} />
 
@@ -65,13 +67,13 @@ export default function VoletRelations({ sid, seriesList, selected, onSelectedCh
           <span className="grid place-items-center w-6 h-6 rounded-token bg-accent-weak text-accent shrink-0">
             <Network size={13} strokeWidth={2} />
           </span>
-          <h3 className="text-[14px] font-semibold text-fg">Co-mouvement, base 100</h3>
+          <h3 className="text-[14px] font-semibold text-fg">{t('relations.comovementTitle')}</h3>
           <InfoPopover entry={exploreInfo.comovement} />
-          {meta?.base_date && <Badge tone="neutral">base au {meta.base_date}</Badge>}
+          {meta?.base_date && <Badge tone="neutral">{t('relations.baseDate', { date: meta.base_date })}</Badge>}
         </div>
 
         {refus ? (
-          <Alert tone="info" title="Comparaison impossible">{refus}</Alert>
+          <Alert tone="info" title={t('relations.impossibleTitle')}>{refus}</Alert>
         ) : (
           <GgPlot key={key} fetcher={fetcher} height={320} aspect={0.45}
                   onResult={setMeta} name="co_mouvement" />
@@ -86,11 +88,11 @@ export default function VoletRelations({ sid, seriesList, selected, onSelectedCh
                 <table className="w-full text-[12.5px]">
                   <thead>
                     <tr className="bg-surface-2 text-subtle">
-                      <th className="text-left font-medium px-3 py-2">Série</th>
-                      <th className="text-left font-medium px-3 py-2">Début</th>
-                      <th className="text-left font-medium px-3 py-2">Fin</th>
-                      <th className="text-right font-medium px-3 py-2">Observations</th>
-                      <th className="text-right font-medium px-3 py-2">Manquantes</th>
+                      <th className="text-left font-medium px-3 py-2">{t('relations.colSeries')}</th>
+                      <th className="text-left font-medium px-3 py-2">{t('relations.colStart')}</th>
+                      <th className="text-left font-medium px-3 py-2">{t('relations.colEnd')}</th>
+                      <th className="text-right font-medium px-3 py-2">{t('relations.colObservations')}</th>
+                      <th className="text-right font-medium px-3 py-2">{t('relations.colMissing')}</th>
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-border">
@@ -113,9 +115,7 @@ export default function VoletRelations({ sid, seriesList, selected, onSelectedCh
             )}
 
             <p className="mt-3 text-[11.5px] text-subtle leading-snug">
-              L'échantillon commun compte {meta.n_common} observation(s) sur {meta.n_total} :
-              c'est lui qui limitera tout modèle de système, car une seule série trouée ampute
-              l'ensemble.
+              {t('relations.commonSample', { common: meta.n_common, total: meta.n_total })}
             </p>
           </>
         )}

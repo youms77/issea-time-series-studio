@@ -79,11 +79,66 @@ ctx_replace <- function(sid, path, value) {
   store_set(sid, "context", ctx)
 }
 
-#' Journalise une décision utilisateur (horodatée, en français).
-ctx_log_decision <- function(sid, step, text_fr) {
+#' Journalise une décision utilisateur (horodatée), dans les DEUX langues.
+#'
+#' Le journal est relu par le rapport, parfois des heures plus tard et
+#' éventuellement dans l'autre langue : une phrase stockée dans la seule langue
+#' de la requête qui l'a écrite ressortirait en français dans un rapport
+#' anglais. Plutôt que de stocker une clé et ses paramètres (refonte de 33
+#' points d'appel), l'expression `text` n'est pas forcée : elle est capturée
+#' par substitute() puis ÉVALUÉE DEUX FOIS, une fois par langue. Comme tous les
+#' points d'appel écrivent `tr_("clé", ...)`, la seconde évaluation produit la
+#' phrase anglaise sans qu'aucun d'eux ne change.
+#'
+#' Deux conséquences à connaître :
+#'  - `text` doit rester une expression SANS EFFET DE BORD (elle est évaluée
+#'    deux fois). Tous les points d'appel actuels sont des tr_() purs.
+#'  - un argument déjà calculé plus haut dans la requête (par exemple
+#'    `imp$method_fr`, figé à l'imputation) garde la langue de la requête : la
+#'    phrase est bilingue, ce fragment-là ne l'est pas.
+ctx_log_decision <- function(sid, step, text) {
+  expr <- substitute(text)
+  penv <- parent.frame()
+  cur  <- lang_get()
+  on.exit(lang_set(cur), add = TRUE)
+
+  render <- function(lang) {
+    lang_set(lang)
+    out <- tryCatch(as.character(eval(expr, penv))[1], error = function(e) NA_character_)
+    if (is.na(out)) "" else out
+  }
+  text_fr <- render("fr")
+  text_en <- render("en")
+
   ctx_append(sid, "decisions",
-             list(step = step, text_fr = text_fr,
+             list(step = step, text_fr = text_fr, text_en = text_en,
                   at = format(Sys.time(), "%Y-%m-%dT%H:%M:%S")))
+}
+
+#' Texte d'une décision journalisée, dans la langue de la requête en cours.
+#' Repli sur le français : les décisions écrites AVANT le passage au journal
+#' bilingue n'ont pas de `text_en`.
+ctx_decision_text <- function(d) {
+  if (identical(lang_get(), "en")) {
+    en <- d$text_en
+    if (!is.null(en) && length(en) > 0 && nzchar(as.character(en)[1])) return(as.character(en)[1])
+  }
+  as.character(d$text_fr %||% "")[1]
+}
+
+#' Contexte prêt à être servi au frontend.
+#'
+#' `meta$frequency_fr` a été STOCKÉ dans la langue de la requête d'importation :
+#' servi tel quel, le bandeau de mémoire d'analyse afficherait « Monthly » à un
+#' utilisateur passé au français (règle T4 : tout champ traduit stocké doit être
+#' relocalisé à la lecture). Le CODE, lui, ne change pas de langue.
+ctx_public <- function(ctx) {
+  code <- ctx$meta$frequency
+  if (!is.null(code) && length(code) == 1 && !is.na(code) && nzchar(as.character(code))) {
+    lbl <- tryCatch(freq_label(as.character(code)), error = function(e) "")
+    if (nzchar(lbl)) ctx$meta$frequency_fr <- lbl
+  }
+  ctx
 }
 
 #' Marque une étape comme visitée.
@@ -124,7 +179,7 @@ ctx_invalidate_downstream <- function(sid, from_step) {
   # étaient relus par la Synthèse ⑥, le rapport (P9) et les banques de l'IA.
   if ("explore" %in% downstream && length(ctx$exploration) > 0) {
     ctx$exploration <- list()
-    invalidated <- c(invalidated, "Exploration : diagnostics par série effacés")
+    invalidated <- c(invalidated, tr_("ctx_inv_explore"))
   }
   # `anomalies$scan` (balayage de l'exploration) n'entrait pas dans la condition :
   # un scan seul, sans transformation ni atypique décidé, échappait à l'effacement.
@@ -134,15 +189,15 @@ ctx_invalidate_downstream <- function(sid, from_step) {
        length(ctx$anomalies$outliers) > 0 || length(ctx$anomalies$breaks) > 0)) {
     ctx$transformations <- list()
     ctx$anomalies <- list(missing = list(), outliers = list(), breaks = list())
-    invalidated <- c(invalidated, "Préparation : anomalies et transformations effacées")
+    invalidated <- c(invalidated, tr_("ctx_inv_prepare"))
   }
   if ("stationarity" %in% downstream && length(ctx$stationarity) > 0) {
     ctx$stationarity <- list()
-    invalidated <- c(invalidated, "Stationnarisation : verdict et tests effacés")
+    invalidated <- c(invalidated, tr_("ctx_inv_stationarity"))
   }
   if (any(c("econometrics", "ml") %in% downstream) && length(ctx$models) > 0) {
     ctx$models <- list()
-    invalidated <- c(invalidated, "Modélisation : modèles estimés effacés")
+    invalidated <- c(invalidated, tr_("ctx_inv_models"))
   }
   # L'évaluation et la prévision sont ENTIÈREMENT adossées à des runs : leurs
   # `run_id` ne désignent plus rien dès que les modèles tombent, et le classement
@@ -153,8 +208,7 @@ ctx_invalidate_downstream <- function(sid, from_step) {
       (length(ctx$evaluation %||% list()) > 0 || length(ctx$forecast %||% list()) > 0)) {
     ctx$evaluation <- list()
     ctx$forecast <- list()
-    invalidated <- c(invalidated,
-                     "Prévision : évaluation sur le test et prévision du futur effacées")
+    invalidated <- c(invalidated, tr_("ctx_inv_forecast"))
   }
   # L'analyse dynamique est ENTIÈREMENT dérivée d'un run VAR/VECM : dès que les
   # modèles tombent, ses résultats ne décrivent plus rien d'existant.
@@ -163,8 +217,7 @@ ctx_invalidate_downstream <- function(sid, from_step) {
       (length(dyn$scenarios %||% list()) > 0 || !is.null(dyn$irf) ||
        !is.null(dyn$fevd) || !is.null(dyn$granger))) {
     ctx$dynamics <- list(scenarios = list())
-    invalidated <- c(invalidated,
-                     "Analyse dynamique : réponses aux impulsions, décomposition de la variance, causalités et scénarios effacés")
+    invalidated <- c(invalidated, tr_("ctx_inv_dynamics"))
   }
 
   # Les étapes aval ne sont plus « visitées »
@@ -194,7 +247,7 @@ ctx_reset_dataset <- function(sid) {
   ctx$series <- list()
   ctx$exploration <- list()
   store_set(sid, "context", ctx)
-  if (had) "Jeu de données : séries retenues et métadonnées de l'import précédent effacées" else character(0)
+  if (had) tr_("ctx_inv_dataset") else character(0)
 }
 
 # Clés du magasin de session décrivant le jeu de données CONFIGURÉ (et tout ce
@@ -244,19 +297,14 @@ journey_applicability <- function(sid) {
   # il n'y a pas de cycle intra-annuel à observer. Ce n'est pas une saisonnalité
   # indétectable, c'est une saisonnalité qui n'existe pas par construction.
   if (!is.na(ppy) && ppy < 2) {
-    lib <- if (is.na(freq_fr)) "annuelle" else tolower(freq_fr)
-    motif_saison <- sprintf(
-      paste0("Fréquence %s : une seule observation par an, donc aucun cycle ",
-             "intra-annuel à observer. La saisonnalité n'est pas indétectable ",
-             "ici, elle n'existe pas par construction."), lib)
+    # Le libellé de fréquence est relu par freq_label() plutôt que repris de
+    # `meta$frequency_fr` : ce dernier a été STOCKÉ dans la langue de la requête
+    # d'importation et figerait ici la langue d'alors.
+    lib <- if (is.na(freq)) tr_("ctx_freq_annual") else tolower(freq_label(freq))
+    motif_saison <- tr_("ctx_na_seasonality", lib)
     add("explore", "saisonnalite", motif_saison)
-    add("stationarity", "saisonnalite", paste0(
-      motif_saison, " Il n'y a donc pas de racine unitaire saisonnière à tester ",
-      "(HEGY suppose une fréquence infra-annuelle)."))
-    add("prepare", "calendrier", sprintf(
-      paste0("Fréquence %s : les effets de calendrier (jours ouvrables, année ",
-             "bissextile) se mesurent à l'intérieur d'une année. Ils sont sans ",
-             "objet sur des données annuelles."), lib))
+    add("stationarity", "saisonnalite", tr_("ctx_na_seasonal_unitroot", motif_saison))
+    add("prepare", "calendrier", tr_("ctx_na_calendar", lib))
   }
 
   list(

@@ -1,0 +1,142 @@
+{
+  "appName": "ISSEA · Time Series Studio",
+  "brand": "Time Series Studio",
+  "language": {
+    "group": "Interface language",
+    "fr": "FR",
+    "en": "EN"
+  },
+  "theme": {
+    "toggle": "Change theme",
+    "toLight": "Switch to light",
+    "toDark": "Switch to dark"
+  },
+  "topbar": {
+    "toggleSidebar": "Show or hide the journey"
+  },
+  "userMenu": {
+    "account": "My account",
+    "connectedAs": "Signed in as",
+    "logout": "Sign out"
+  },
+  "nav": {
+    "journey": "The journey",
+    "principles": "Principles",
+    "about": "About",
+    "startAnalysis": "Start an analysis"
+  },
+  "sidebar": {
+    "home": "Home",
+    "sectionTitle": "9-step journey",
+    "about": "About",
+    "collapse": "Collapse",
+    "collapseMenu": "Collapse the menu",
+    "expandMenu": "Expand the menu"
+  },
+  "step": {
+    "ofNine": "Step {{num}} / 9",
+    "short": "Step {{num}}",
+    "placeholderTitle": "{{label}}: coming soon",
+    "placeholderBody": "The guided shell and design system are in place. This step's tools will be built in its dedicated phase of the journey."
+  },
+  "subJourney": {
+    "continue": "Continue",
+    "ariaLabel": "Exploration sub-journey"
+  },
+  "hiddenVolets": {
+    "manyLabel": "Sections not applicable to this dataset",
+    "oneLabel": "Section not applicable to this dataset",
+    "reportNote": "The final report will flag it as not applicable, never as a gap."
+  },
+  "chart": {
+    "download": "Download the chart",
+    "svgImage": "SVG image",
+    "renderFailed": "The chart could not be generated.",
+    "unavailable": "No chart available.",
+    "pngImage": "PNG image"
+  },
+  "info": {
+    "learnMore": "Learn more",
+    "readingWarning": "A caution about reading this",
+    "close": "Close"
+  },
+  "test": {
+    "verdictLabel": "Verdict",
+    "readingLabel": "Reading",
+    "h0Rejected": "H0 rejected",
+    "h0NotRejected": "H0 not rejected",
+    "interpret": "Interpret: {{name}}",
+    "thisTest": "this test",
+    "labelSeparator": ":"
+  },
+  "stepSummary": {
+    "title": "Step summary",
+    "waiting": "The summary of findings and the methodological rationale will appear here once the step is done.",
+    "rationaleEyebrow": "Methodological rationale"
+  },
+  "context": {
+    "title": "Analysis memory",
+    "none": "No analysis in progress",
+    "series_one": "{{count}} series",
+    "series_other": "{{count}} series",
+    "anomalies_one": "{{count}} anomaly",
+    "anomalies_other": "{{count}} anomalies",
+    "transforms_one": "{{count}} transformation",
+    "transforms_other": "{{count}} transformations",
+    "breaksConfirmed_one": "{{count}} confirmed break",
+    "breaksConfirmed_other": "{{count}} confirmed breaks",
+    "stationaritySet": "Stationarity settled",
+    "verdictsSet_one": "{{count}} verdict settled",
+    "verdictsSet_other": "{{count}} verdicts settled",
+    "orderSingle": "d/D: {{d}}/{{D}}",
+    "orderMany": "{{count}} integrated series",
+    "emptyBody": "The analysis memory will fill up along the journey: series metadata, detected anomalies, applied transformations and test verdicts. It will then drive the model recommendations and the final report.",
+    "tileNature": "Diagnosed nature",
+    "tileNatureEmpty": "To be determined",
+    "tileAnomalies": "Anomalies",
+    "detected_one": "{{count}} detected",
+    "detected_other": "{{count}} detected",
+    "tileTransforms": "Transformations",
+    "applied_one": "{{count}} applied",
+    "applied_other": "{{count}} applied",
+    "tileNone": "None",
+    "tileBreaks": "Breaks settled",
+    "breaksSplit": "{{confirmed}}, {{discarded}}",
+    "confirmed_one": "{{count}} confirmed",
+    "confirmed_other": "{{count}} confirmed",
+    "discarded_one": "{{count}} discarded",
+    "discarded_other": "{{count}} discarded",
+    "perSeriesEyebrow": "Stationarity by series"
+  },
+  "system": {
+    "eyebrow": "The system",
+    "title": "What your series allow together",
+    "subtitle": "The integration orders decide which multivariate model is possible. This card brings them together and draws the consequence.",
+    "ordersTitle": "Integration orders, series by series",
+    "colSeries": "Series",
+    "colVerdict": "Verdict",
+    "colNature": "Nature",
+    "badgeI0": "{{count}} stationary in level",
+    "badgeI1": "{{count}} integrated I(1)",
+    "badgeI2": "{{count}} integrated I(2)",
+    "linksTitle": "Links between the stationarized series",
+    "notComputable": "Not computable yet",
+    "bestLagEyebrow": "Lag of the strongest link",
+    "bestLagAnd": " and ",
+    "bestLagMid": ": strongest link at a lag of ",
+    "bestLagPeriods": " period(s) (",
+    "bestLagVs": "), against ",
+    "bestLagEnd": " with no lag."
+  },
+  "table": {
+    "noData": "No data."
+  },
+  "runs": {
+    "title": "Estimated models",
+    "count_one": "{{count}} run in this session",
+    "count_other": "{{count}} runs in this session",
+    "empty": "No model estimated yet. Estimate a model: it will appear here.",
+    "multivariate": "multivariate",
+    "footerNote": "The honest comparison (evaluation on the test set, Diebold-Mariano, ranking) happens at step 7 (Forecast & Comparison)."
+  }
+}

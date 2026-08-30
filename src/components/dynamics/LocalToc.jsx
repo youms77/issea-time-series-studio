@@ -12,10 +12,12 @@
    ========================================================================== */
 
 import { useEffect, useState } from 'react'
+import { useTranslation } from 'react-i18next'
 import { ChevronDown, Check } from 'lucide-react'
 import { cn } from '../shared/ui.jsx'
 
 export default function LocalToc({ items = [], className = '' }) {
+  const { t } = useTranslation('dynamics')
   const [active, setActive] = useState(items[0]?.id)
 
   useEffect(() => {
@@ -44,12 +46,10 @@ export default function LocalToc({ items = [], className = '' }) {
 
   return (
     <nav className={cn('rounded-token-md border border-border bg-surface shadow-token-sm', className)}
-         aria-label="Sommaire de l'analyse dynamique">
+         aria-label={t('toc.ariaLabel')}>
       <div className="px-4 py-3 border-b border-border">
-        <div className="eyebrow">Sommaire</div>
-        <p className="text-[11.5px] text-subtle mt-1 leading-snug">
-          Ordre conseillé, navigation libre.
-        </p>
+        <div className="eyebrow">{t('toc.title')}</div>
+        <p className="text-[11.5px] text-subtle mt-1 leading-snug">{t('toc.subtitle')}</p>
       </div>
       <ol className="p-2">
         {items.map((it, i) => {

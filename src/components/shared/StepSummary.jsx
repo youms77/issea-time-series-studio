@@ -9,6 +9,7 @@
    sobre. Aucun constat n'est inventé : le contenu vient toujours d'un calcul.
    ========================================================================== */
 
+import { useTranslation } from 'react-i18next'
 import { ClipboardList, Check, Info, AlertTriangle } from 'lucide-react'
 import { cn } from './ui.jsx'
 
@@ -18,7 +19,8 @@ const TONE_ICON = {
   warning: { Icon: AlertTriangle, color: 'var(--warning)' },
 }
 
-export default function StepSummary({ title = 'Résumé de l’étape', findings = [], rationale = null }) {
+export default function StepSummary({ title = null, findings = [], rationale = null }) {
+  const { t } = useTranslation('common')
   const hasContent = (findings && findings.length > 0) || rationale
 
   return (
@@ -27,14 +29,13 @@ export default function StepSummary({ title = 'Résumé de l’étape', findings
         <span className="grid place-items-center w-7 h-7 rounded-token bg-surface-2 text-muted">
           <ClipboardList size={15} strokeWidth={1.9} />
         </span>
-        <h3 className="text-[14px] font-semibold text-fg">{title}</h3>
+        <h3 className="text-[14px] font-semibold text-fg">{title ?? t('stepSummary.title')}</h3>
       </header>
 
       <div className="p-5">
         {!hasContent ? (
           <p className="text-[13px] text-muted leading-relaxed">
-            Le résumé des constats et la justification méthodologique apparaîtront ici une fois
-            l’étape réalisée.
+            {t('stepSummary.waiting')}
           </p>
         ) : (
           <>
@@ -53,7 +54,7 @@ export default function StepSummary({ title = 'Résumé de l’étape', findings
             )}
             {rationale && (
               <div className={cn('text-[13px] text-muted leading-relaxed', findings.length > 0 && 'mt-4 pt-4 border-t border-border')}>
-                <div className="eyebrow mb-1.5">Justification méthodologique</div>
+                <div className="eyebrow mb-1.5">{t('stepSummary.rationaleEyebrow')}</div>
                 {rationale}
               </div>
             )}

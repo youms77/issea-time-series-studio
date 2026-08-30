@@ -59,16 +59,14 @@ auth_filter <- function(req, res) {
   header <- req$HTTP_AUTHORIZATION
   if (is.null(header) || !startsWith(header, "Bearer ")) {
     res$status <- 401
-    return(list(error = TRUE,
-                message_fr = "Authentification requise. Connectez-vous pour continuer."))
+    return(list(error = TRUE, message_fr = tr("auth_required")))
   }
 
   token <- sub("^Bearer ", "", header)
   payload <- auth_decode_token(token)
   if (is.null(payload)) {
     res$status <- 401
-    return(list(error = TRUE,
-                message_fr = "Session expirée ou jeton invalide. Reconnectez-vous."))
+    return(list(error = TRUE, message_fr = tr("auth_expired")))
   }
 
   req$user <- payload

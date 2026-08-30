@@ -165,8 +165,7 @@ figcaption { color: var(--fg-muted); font-size: 12.5px; margin-top: 8px;
 .rh_badge <- function(completeness) {
   cls <- switch(completeness, "done" = "badge-done", "partial" = "badge-partial",
                 "na" = "badge-na", "badge-absent")
-  lbl <- switch(completeness, "done" = "Couverte", "partial" = "Partielle",
-                "na" = "Sans objet", "Non couverte")
+  lbl <- report_completeness_label(completeness)
   sprintf('<span class="badge %s">%s</span>', cls, lbl)
 }
 
@@ -204,7 +203,7 @@ figcaption { color: var(--fg-muted); font-size: 12.5px; margin-top: 8px;
       .rh_esc(b$name_fr),
       sprintf("<dt>H0</dt><dd>%s</dd>", .rh_esc(b$h0_fr)),
       sprintf("<dt>H1</dt><dd>%s</dd>", .rh_esc(b$h1_fr)),
-      sprintf("<dt>Statistique</dt><dd>%s</dd>", .rh_esc(b$stat_fr)),
+      sprintf("<dt>%s</dt><dd>%s</dd>", .rh_esc(tr_("rp_html_stat")), .rh_esc(b$stat_fr)),
       sprintf("<dt>p</dt><dd>%s</dd>", .rh_esc(b$p_fr)),
       .rh_esc(b$verdict_fr)),
 
@@ -241,18 +240,19 @@ report_render_html <- function(model) {
     sprintf("<strong>%s</strong> · ", .rh_esc(m$author_fr)) else ""
 
   gaps_html <- if (length(model$gaps_fr) > 0)
-    sprintf('<div class="callout callout-warning"><p class="t">Rapport partiel</p><p>%s</p></div>',
+    sprintf('<div class="callout callout-warning"><p class="t">%s</p><p>%s</p></div>',
+            .rh_esc(tr_("rp_doc_partial")),
             .rh_esc(paste(model$gaps_fr, collapse = " "))) else ""
 
   decisions_html <- if (!is.null(model$decisions_block))
-    sprintf('<section id="%s"><h2 class="sec"><span class="num">A.</span>Annexe : Journal des décisions</h2>
-<p>Ce journal retrace les choix effectués au cours de l\'analyse, dans l\'ordre où ils ont été faits. Il est ce qui rend le rapport reproductible : une conclusion sans les décisions qui y mènent n\'est pas vérifiable.</p>
-%s</section>',
-            .rh_anchor("annexe-decisions"), .rh_block(model$decisions_block)) else ""
+    sprintf('<section id="%s"><h2 class="sec"><span class="num">A.</span>%s</h2>\n<p>%s</p>\n%s</section>',
+            .rh_anchor("annexe-decisions"),
+            .rh_esc(tr_("rp_doc_annex_title")), .rh_esc(tr_("rp_doc_annex_intro")),
+            .rh_block(model$decisions_block)) else ""
 
   paste0(
 '<!DOCTYPE html>
-<html lang="fr">
+<html lang="', .rh_esc(tr_("rp_html_lang")), '">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -263,17 +263,17 @@ report_render_html <- function(model) {
 <div class="page">
 
 <header class="cover">
-  <p class="eyebrow">ISSEA Time Series Studio · Rapport d\'analyse</p>
+  <p class="eyebrow">', .rh_esc(tr_("rp_doc_eyebrow")), '</p>
   <h1>', .rh_esc(m$title_fr), '</h1>
-  <p class="meta">', author_html, 'Généré le ', .rh_esc(m$generated_at), '</p>
-  <p class="meta">Jeu de données <strong>', .rh_esc(m$dataset_fr), '</strong> · fréquence ',
-  .rh_esc(m$frequency_fr), ' · ', .rh_esc(m$period_fr), ' · ', .rh_esc(m$n_obs), ' observations</p>
+  <p class="meta">', author_html, .rh_esc(tr_("rp_doc_generated", m$generated_at)), '</p>
+  <p class="meta">', .rh_esc(tr_("rp_doc_meta", m$dataset_fr, m$frequency_fr,
+                                 m$period_fr, m$n_obs)), '</p>
 </header>
 
 ', gaps_html, '
 
 <nav class="toc">
-  <h2>Sommaire</h2>
+  <h2>', .rh_esc(tr_("rp_html_toc")), '</h2>
   <ol>', toc, '</ol>
 </nav>
 
@@ -281,9 +281,7 @@ report_render_html <- function(model) {
 ', decisions_html, '
 
 <footer class="foot">
-  <p>Rapport produit automatiquement par ISSEA Time Series Studio à partir de la mémoire d\'analyse de la session.
-  Tous les chiffres présentés proviennent des calculs effectués au cours du parcours : aucun n\'a été recalculé
-  ni estimé pour ce document. Les sections non couvertes sont signalées comme telles plutôt que comblées.</p>
+  <p>', .rh_esc(tr_("rp_doc_footer")), '</p>
 </footer>
 
 </div>

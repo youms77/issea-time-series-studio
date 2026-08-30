@@ -13,12 +13,14 @@
    ========================================================================== */
 
 import { useCallback, useEffect, useState } from 'react'
+import { useTranslation } from 'react-i18next'
 import { Layers, Users } from 'lucide-react'
 import { Card, Badge, Skeleton } from '../shared/ui.jsx'
 import { asArray, asText } from '../../lib/normalize.js'
 import { api } from '../../lib/api.js'
 
 export default function CommonBreaksCard({ sid, refreshKey }) {
+  const { t } = useTranslation('prepare')
   const [data, setData] = useState(null)
   const [loading, setLoading] = useState(true)
 
@@ -42,9 +44,9 @@ export default function CommonBreaksCard({ sid, refreshKey }) {
         <span className="grid place-items-center w-6 h-6 rounded-token bg-accent-weak text-accent shrink-0">
           <Users size={13} strokeWidth={2} />
         </span>
-        <span className="eyebrow flex-1">Ruptures communes aux séries</span>
+        <span className="eyebrow flex-1">{t('commonBreaks.eyebrow')}</span>
         {data.n_common > 0 && (
-          <Badge tone="warning">{data.n_common} date(s) partagée(s)</Badge>
+          <Badge tone="warning">{t('commonBreaks.sharedDates', { count: data.n_common })}</Badge>
         )}
       </div>
 
@@ -56,16 +58,16 @@ export default function CommonBreaksCard({ sid, refreshKey }) {
             {groups.map((g, i) => (
               <li key={i} className="flex flex-wrap items-baseline gap-x-3 gap-y-1 py-2">
                 <span className="font-mono text-[12.5px] text-fg">
-                  {g.date_min}{g.date_max !== g.date_min ? ` à ${g.date_max}` : ''}
+                  {g.date_max !== g.date_min ? t('commonBreaks.dateRange', { from: g.date_min, to: g.date_max }) : g.date_min}
                 </span>
                 {g.common
-                  ? <Badge tone="warning"><Layers size={11} strokeWidth={2} /> commune à {g.n_series} séries</Badge>
-                  : <Badge tone="neutral">propre à une série</Badge>}
+                  ? <Badge tone="warning"><Layers size={11} strokeWidth={2} /> {t('commonBreaks.common', { count: g.n_series })}</Badge>
+                  : <Badge tone="neutral">{t('commonBreaks.ownSeries')}</Badge>}
                 <span className="text-[12.5px] text-muted flex-1 min-w-0">
                   {asArray(g.series).join(', ')}
                 </span>
                 <span className="text-[11.5px] text-subtle">
-                  {asArray(g.kinds).map((k) => (k === 'trend' ? 'tendance' : 'niveau')).join(', ')}
+                  {asArray(g.kinds).map((k) => (k === 'trend' ? t('commonBreaks.kindTrend') : t('commonBreaks.kindLevel'))).join(', ')}
                 </span>
               </li>
             ))}

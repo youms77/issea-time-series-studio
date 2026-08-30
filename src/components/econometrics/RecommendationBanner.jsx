@@ -13,20 +13,21 @@
    le choix fait, là où on les lit vraiment.
    ========================================================================== */
 
+import { useTranslation } from 'react-i18next'
 import { Sparkles, ArrowRight, Lock } from 'lucide-react'
 import { Card, CardBody, Badge, cn } from '../shared/ui.jsx'
 import InfoPopover from '../shared/InfoPopover.jsx'
 import { econometricsInfo } from '../../content/econometricsInfo.js'
 import { asArray } from './util.js'
 
-const MODULE_LABEL = {
-  lissage: 'Lissage', univarie: 'Univarié', multivarie: 'Multivarié',
-  volatilite: 'Volatilité', avance: 'Avancé',
-}
+// Identifiants de module figés (ils viennent du registre backend) ; seul leur
+// libellé affiché suit la langue.
+const MODULE_IDS = ['lissage', 'univarie', 'multivarie', 'volatilite', 'avance']
 
 /* Une carte de recommandation. Extraite pour que les deux sections (système et
    série par série) partagent exactement le meme rendu. */
 function RecoCard({ r, highlight, onPick }) {
+  const { t } = useTranslation('econometrics')
   return (
     <button
       onClick={() => r.available && onPick(r)}
@@ -43,11 +44,11 @@ function RecoCard({ r, highlight, onPick }) {
           <span className="truncate">{r.label}</span>
           {!r.available && <Lock size={12} className="text-subtle shrink-0" />}
         </span>
-        <Badge tone={highlight ? 'accent' : 'neutral'}>{MODULE_LABEL[r.module] || r.module}</Badge>
+        <Badge tone={highlight ? 'accent' : 'neutral'}>{MODULE_IDS.includes(r.module) ? t(`modules.${r.module}`) : r.module}</Badge>
       </div>
       {r.available && (
         <div className="mt-2 inline-flex items-center gap-1 text-[12px] font-medium text-accent group-hover:gap-2 transition-all">
-          Ouvrir ce modèle <ArrowRight size={13} strokeWidth={2} />
+          {t('reco.openModel')} <ArrowRight size={13} strokeWidth={2} />
         </div>
       )}
     </button>
@@ -55,6 +56,7 @@ function RecoCard({ r, highlight, onPick }) {
 }
 
 export default function RecommendationBanner({ data, onPick }) {
+  const { t } = useTranslation('econometrics')
   const recs = asArray(data?.recommendations)
   /* DEUX TIERS quand plusieurs séries ont été retenues : le système d'abord, les
      modèles série par série ensuite. Analyser trois variables ensemble est un
@@ -72,7 +74,7 @@ export default function RecommendationBanner({ data, onPick }) {
         </span>
         <div className="min-w-0 flex-1">
           <h3 className="text-[14px] font-semibold text-fg flex items-center gap-1.5">
-            {multivar ? 'Modèles recommandés pour vos séries' : 'Modèles recommandés pour votre série'}
+            {multivar ? t('reco.titleMulti') : t('reco.titleSingle')}
             <InfoPopover entry={econometricsInfo.recommendations} />
           </h3>
           {data?.headline_fr && <p className="text-[12px] text-muted truncate">{data.headline_fr}</p>}
@@ -81,15 +83,15 @@ export default function RecommendationBanner({ data, onPick }) {
       <CardBody>
         {recs.length === 0 ? (
           <p className="text-[13px] text-muted leading-relaxed">
-            {data?.headline_fr || 'Aucune recommandation automatique pour l’instant. Tous les modules restent accessibles ci-dessous.'}
+            {data?.headline_fr || t('reco.none')}
           </p>
         ) : system.length > 0 ? (
           <div className="space-y-5">
             <div>
               <div className="flex flex-wrap items-baseline gap-x-2 mb-2">
-                <span className="eyebrow">Le système, d'abord</span>
+                <span className="eyebrow">{t('reco.systemFirst')}</span>
                 <span className="text-[12px] text-subtle">
-                  {data?.n_series} séries retenues : ces modèles les décrivent ensemble.
+                  {t('reco.systemNote', { count: data?.n_series })}
                 </span>
               </div>
               <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-3">
@@ -101,7 +103,7 @@ export default function RecommendationBanner({ data, onPick }) {
             {single.length > 0 && (
               <div>
                 <div className="flex flex-wrap items-baseline gap-x-2 mb-2 pt-4 border-t border-border">
-                  <span className="eyebrow">Si vous préférez traiter une série à la fois</span>
+                  <span className="eyebrow">{t('reco.oneAtATime')}</span>
                 </div>
                 <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-3">
                   {single.map((r, i) => (

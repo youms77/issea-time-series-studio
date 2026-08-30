@@ -7,6 +7,7 @@
    ========================================================================== */
 
 import { useState } from 'react'
+import { useTranslation } from 'react-i18next'
 import { Section, Card, Badge, Skeleton, Alert } from '../shared/ui.jsx'
 import InfoPopover from '../shared/InfoPopover.jsx'
 import SeriesActiveChips from './SeriesActiveChips.jsx'
@@ -16,13 +17,13 @@ import useExplore from './useExplore.js'
 import { exploreInfo } from '../../content/exploreInfo.js'
 import { api } from '../../lib/api.js'
 
-const METHOD = {
-  none: { label: 'Aucune transformation', tone: 'neutral' },
-  log: { label: 'Logarithme', tone: 'accent' },
-  boxcox: { label: 'Box-Cox', tone: 'info' },
-}
-
 export default function VoletVarianceTransform({ sid, series, active, onActive, label }) {
+  const { t } = useTranslation('explore')
+  const METHOD = {
+    none: { label: t('variance.methodNone'), tone: 'neutral' },
+    log: { label: t('variance.methodLog'), tone: 'accent' },
+    boxcox: { label: t('variance.methodBoxcox'), tone: 'info' },
+  }
   // Graphique de LECTURE : il se redemande tout seul. La première requête part à
   // la taille par défaut, la mesure arrive, la requête se rejoue à la bonne
   // largeur — un aller-retour de trop, mais aucun état à retrouver côté serveur.
@@ -38,12 +39,12 @@ export default function VoletVarianceTransform({ sid, series, active, onActive, 
 
   return (
     <Section
-      eyebrow="Volet" title="Variance & transformation"
-      subtitle="La dispersion de la série croît-elle avec son niveau ? Deux diagnostics concordants, le graphique moyenne–écart-type et le λ de Box-Cox, décident s'il faut stabiliser la variance, et comment."
+      eyebrow={t('variance.eyebrow')} title={t('variance.title')}
+      subtitle={t('variance.subtitle')}
     >
       <SeriesActiveChips series={series} active={active} onChange={onActive} />
 
-      {error && <Alert tone="danger" title="Diagnostic impossible">{error}</Alert>}
+      {error && <Alert tone="danger" title={t('variance.diagnosisImpossible')}>{error}</Alert>}
 
       {/* Sur grand écran : le graphique occupe TOUTE la colonne de gauche, et la
           colonne de droite se partage en deux lignes (λ puis recommandation).
@@ -53,7 +54,7 @@ export default function VoletVarianceTransform({ sid, series, active, onActive, 
         {/* Buys-Ballot : colonne gauche, sur les deux lignes */}
         <Card className="p-4 lg:row-span-2 flex flex-col">
           <div className="flex items-center gap-2 mb-3">
-            <h3 className="text-[14px] font-semibold text-fg flex-1">Dispersion vs niveau (Buys-Ballot)</h3>
+            <h3 className="text-[14px] font-semibold text-fg flex-1">{t('variance.buysBallotTitle')}</h3>
             <InfoPopover entry={exploreInfo.buys_ballot} />
           </div>
           <div className="flex-1 flex items-center">
@@ -69,7 +70,7 @@ export default function VoletVarianceTransform({ sid, series, active, onActive, 
         {/* Guerrero : colonne droite, 1re ligne */}
         <Card className="p-4">
           <div className="flex items-center gap-2 mb-3">
-            <h3 className="text-[14px] font-semibold text-fg flex-1">λ de Box-Cox (Guerrero)</h3>
+            <h3 className="text-[14px] font-semibold text-fg flex-1">{t('variance.guerreroTitle')}</h3>
             <InfoPopover entry={exploreInfo.guerrero} />
           </div>
           {loading ? (
@@ -79,10 +80,10 @@ export default function VoletVarianceTransform({ sid, series, active, onActive, 
               <LambdaGauge lambda={gu.lambda} />
               <p className="mt-5 text-[12px] text-muted leading-snug">
                 {Math.abs(gu.lambda) < 0.3
-                  ? 'λ proche de 0 : le logarithme est indiqué.'
+                  ? t('variance.lambdaNearZero')
                   : Math.abs(gu.lambda - 1) < 0.25
-                  ? 'λ proche de 1 : aucune transformation nécessaire.'
-                  : 'λ intermédiaire : une transformation de Box-Cox de ce paramètre stabilise la variance.'}
+                  ? t('variance.lambdaNearOne')
+                  : t('variance.lambdaMid')}
               </p>
             </div>
           ) : (
@@ -93,8 +94,8 @@ export default function VoletVarianceTransform({ sid, series, active, onActive, 
         {/* Recommandation : colonne droite, 2e ligne */}
         <Card className="p-4">
           <div className="flex items-center gap-2 mb-3">
-            <span className="eyebrow">Recommandation</span>
-            <InfoPopover entry={exploreInfo.log_transform} label="Pourquoi transformer, et avant tout le reste ?" />
+            <span className="eyebrow">{t('variance.recommendation')}</span>
+            <InfoPopover entry={exploreInfo.log_transform} label={t('variance.recommendationInfoLabel')} />
           </div>
           {loading || !rec ? (
             <Skeleton className="w-full rounded-token" height={72} />
@@ -104,18 +105,16 @@ export default function VoletVarianceTransform({ sid, series, active, onActive, 
                   que l'utilisateur vient chercher, il ne doit pas se confondre
                   avec la justification qui suit. */}
               <p className="text-[14px] font-semibold leading-snug mb-1" style={{ color: 'var(--success)' }}>
-                {m.label === 'Aucune transformation'
-                  ? 'Aucune transformation recommandée.'
-                  : `Transformation ${m.label.toLowerCase()} recommandée.`}
+                {rec.method === 'none'
+                  ? t('variance.noTransformRecommended')
+                  : t('variance.transformRecommended', { method: m.label.toLowerCase() })}
                 {rec.method === 'boxcox' && rec.lambda != null && (
                   <span className="font-mono tabular-nums font-normal"> λ = {Number(rec.lambda).toFixed(2)}</span>
                 )}
               </p>
               <p className="mt-3 text-[13px] text-muted leading-relaxed">{rec.justification_fr}</p>
               <p className="mt-3 text-[12px] text-subtle leading-relaxed border-t border-border pt-3">
-                Rien n'est appliqué ici : l'exploration ne fait qu'observer. La transformation se fera,
-                si vous la retenez, à l'étape <span className="text-muted font-medium">Préparation</span>,
-                qui pré-remplira ce choix.
+                {t('variance.closingNoteBefore')} <span className="text-muted font-medium">{t('variance.prepareStep')}</span>{t('variance.closingNoteAfter')}
               </p>
             </>
           )}

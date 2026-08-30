@@ -8,20 +8,21 @@
    ========================================================================== */
 
 import { useEffect, useMemo, useRef, useState } from 'react'
+import { useTranslation } from 'react-i18next'
 import { Check, PencilLine, ListChecks, Square } from 'lucide-react'
 import { api } from '../../lib/api.js'
 import { asArray } from '../../lib/normalize.js'
 import { Button, Select, Label, Input, Alert, Spinner, Badge } from '../shared/ui.jsx'
 
-const FREQUENCIES = [
-  { value: 'annual', label: 'Annuelle' },
-  { value: 'quarterly', label: 'Trimestrielle' },
-  { value: 'monthly', label: 'Mensuelle' },
-  { value: 'weekly', label: 'Hebdomadaire' },
-  { value: 'daily', label: 'Quotidienne' },
-]
-
 export default function CalendarSeriesCard({ sid, columns, dateColGuess, onConfigured, configureResult }) {
+  const { t } = useTranslation('import')
+  const FREQUENCIES = [
+    { value: 'annual', label: t('calendar.frequencies.annual') },
+    { value: 'quarterly', label: t('calendar.frequencies.quarterly') },
+    { value: 'monthly', label: t('calendar.frequencies.monthly') },
+    { value: 'weekly', label: t('calendar.frequencies.weekly') },
+    { value: 'daily', label: t('calendar.frequencies.daily') },
+  ]
   const allNames = useMemo(() => columns.map((c) => c.name), [columns])
   const [dateCol, setDateCol] = useState(dateColGuess || allNames[0] || '')
   const [valueCols, setValueCols] = useState(allNames.filter((n) => n !== (dateColGuess || allNames[0])))
@@ -59,7 +60,7 @@ export default function CalendarSeriesCard({ sid, columns, dateColGuess, onConfi
         setDetect(res)
         if (!frequencyTouched) setFrequency(res.frequency_detected || res.frequency || '')
       } catch (e) {
-        setError(e?.message || 'La détection a échoué.')
+        setError(e?.message || t('calendar.detectionFailed'))
         setDetect(null)
       } finally {
         setDetecting(false)
@@ -82,7 +83,7 @@ export default function CalendarSeriesCard({ sid, columns, dateColGuess, onConfi
       })
       onConfigured(res)
     } catch (e) {
-      setError(e?.message || 'La confirmation a échoué.')
+      setError(e?.message || t('calendar.confirmFailed'))
     } finally {
       setConfirming(false)
     }
@@ -96,9 +97,14 @@ export default function CalendarSeriesCard({ sid, columns, dateColGuess, onConfi
   if (configureResult) {
     return (
       <div className="space-y-3">
-        <Alert tone="success" title="Calendrier confirmé">
-          {configureResult.n_obs} observations · {configureResult.frequency_fr} · du{' '}
-          {configureResult.start} au {configureResult.end} · {Object.keys(configureResult.series).length} série(s)
+        <Alert tone="success" title={t('calendar.confirmedTitle')}>
+          {t('calendar.confirmedSummary', {
+            n_obs: configureResult.n_obs,
+            freq: configureResult.frequency_fr,
+            start: configureResult.start,
+            end: configureResult.end,
+            count: Object.keys(configureResult.series).length,
+          })}
         </Alert>
         <div className="flex flex-wrap gap-1.5">
           {Object.entries(configureResult.series).map(([key, label]) => (
@@ -113,7 +119,7 @@ export default function CalendarSeriesCard({ sid, columns, dateColGuess, onConfi
     <div className="space-y-5">
       <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
         <div>
-          <Label hint="La colonne qui représente le temps (date, année, période…).">Colonne de date</Label>
+          <Label hint={t('calendar.dateColumnHint')}>{t('calendar.dateColumnLabel')}</Label>
           <Select value={dateCol} onChange={(e) => {
             const next = e.target.value
             const prev = dateCol
@@ -137,30 +143,30 @@ export default function CalendarSeriesCard({ sid, columns, dateColGuess, onConfi
           </Select>
         </div>
         <div>
-          <Label hint="Détectée sur l'écart médian entre les dates ; vous pouvez la corriger.">Fréquence</Label>
+          <Label hint={t('calendar.frequencyHint')}>{t('calendar.frequencyLabel')}</Label>
           <Select
             value={frequency}
             onChange={(e) => { setFrequency(e.target.value); setFrequencyTouched(true) }}
           >
-            <option value="">(à détecter)</option>
+            <option value="">{t('calendar.frequencyToDetect')}</option>
             {FREQUENCIES.map((f) => <option key={f.value} value={f.value}>{f.label}</option>)}
           </Select>
           {detect?.frequency_detected_fr && !frequencyTouched && (
-            <p className="text-[11px] text-subtle mt-1">Détectée automatiquement : {detect.frequency_detected_fr}. Confirmez ou changez-la.</p>
+            <p className="text-[11px] text-subtle mt-1">{t('calendar.frequencyAutoDetected', { freq: detect.frequency_detected_fr })}</p>
           )}
         </div>
       </div>
 
       <div>
         <div className="flex flex-wrap items-end justify-between gap-x-4 gap-y-1">
-          <Label hint="Cochez les séries à analyser ; vous pouvez les renommer pour le rapport.">
-            Séries à analyser
+          <Label hint={t('calendar.seriesHint')}>
+            {t('calendar.seriesLabel')}
           </Label>
           {/* Sur une base de vingt séries, en garder deux demandait dix-huit clics.
               Le compteur reprend celui du bloc 2 (ColumnPicker d'OrientationCard). */}
           <div className="flex items-center gap-1 shrink-0 pb-1">
             <span className="text-[11px] text-subtle mr-1 tabular-nums">
-              {nSelected} / {seriesChoices.length} sélectionnée{nSelected > 1 ? 's' : ''}
+              {t('calendar.selectedOf', { count: nSelected, total: seriesChoices.length })}
             </span>
             <Button
               variant="ghost"
@@ -169,7 +175,7 @@ export default function CalendarSeriesCard({ sid, columns, dateColGuess, onConfi
               disabled={allSelected}
               onClick={() => setValueCols(seriesChoices)}
             >
-              Tout sélectionner
+              {t('calendar.selectAll')}
             </Button>
             <Button
               variant="ghost"
@@ -178,7 +184,7 @@ export default function CalendarSeriesCard({ sid, columns, dateColGuess, onConfi
               disabled={nSelected === 0}
               onClick={() => setValueCols([])}
             >
-              Tout désélectionner
+              {t('calendar.deselectAll')}
             </Button>
           </div>
         </div>
@@ -196,7 +202,7 @@ export default function CalendarSeriesCard({ sid, columns, dateColGuess, onConfi
                 <div className="flex items-center gap-1.5 w-52 shrink-0">
                   <PencilLine size={12} className="text-subtle shrink-0" />
                   <Input
-                    placeholder="Libellé (optionnel)"
+                    placeholder={t('calendar.labelPlaceholder')}
                     className="text-[12px] py-1"
                     value={labels[name] || ''}
                     onChange={(e) => setLabels((cur) => ({ ...cur, [name]: e.target.value }))}
@@ -209,7 +215,7 @@ export default function CalendarSeriesCard({ sid, columns, dateColGuess, onConfi
       </div>
 
       {detecting && (
-        <div className="flex items-center gap-2 text-[12.5px] text-muted"><Spinner size={14} /> Analyse du calendrier…</div>
+        <div className="flex items-center gap-2 text-[12.5px] text-muted"><Spinner size={14} /> {t('calendar.analyzingCalendar')}</div>
       )}
 
       {error && <Alert tone="danger">{error}</Alert>}
@@ -217,28 +223,31 @@ export default function CalendarSeriesCard({ sid, columns, dateColGuess, onConfi
       {detect && !detecting && (
         <div className="space-y-2.5">
           {detect.n_parsed < detect.n_total && (
-            <Alert tone="warning" title="Dates non reconnues">
-              {detect.n_total - detect.n_parsed} valeur(s) sur {detect.n_total} n'ont pas pu être lues comme une date
-              (ex. « {detect.parse_errors?.[0]?.value ?? '—'} ») et seront ignorées.
+            <Alert tone="warning" title={t('calendar.datesUnrecognizedTitle')}>
+              {t('calendar.datesUnrecognizedBody', {
+                count: detect.n_total - detect.n_parsed,
+                total: detect.n_total,
+                example: detect.parse_errors?.[0]?.value ?? '—',
+              })}
             </Alert>
           )}
           {w?.n_duplicates > 0 && (
-            <Alert tone="warning" title="Doublons de dates détectés">
-              {w.n_duplicates} date(s) apparaissent plusieurs fois. Sera traité à l'étape Préparation.
+            <Alert tone="warning" title={t('calendar.duplicatesTitle')}>
+              {t('calendar.duplicatesBody', { count: w.n_duplicates })}
             </Alert>
           )}
           {w?.n_gaps > 0 && (
-            <Alert tone="warning" title="Trous de calendrier détectés">
-              {w.n_gaps} période(s) manquante(s) dans la série. Sera traité à l'étape Préparation.
+            <Alert tone="warning" title={t('calendar.gapsTitle')}>
+              {t('calendar.gapsBody', { count: w.n_gaps })}
             </Alert>
           )}
           {boundary.length > 0 && (
-            <Alert tone="info" title="Périodes incomplètes en bordure">
+            <Alert tone="info" title={t('calendar.boundaryTitle')}>
               {boundary.join(' ')}
             </Alert>
           )}
           {w?.n_duplicates === 0 && w?.n_gaps === 0 && boundary.length === 0 && (
-            <Alert tone="success">Calendrier régulier : aucun doublon ni trou détecté.</Alert>
+            <Alert tone="success">{t('calendar.regularCalendar')}</Alert>
           )}
         </div>
       )}
@@ -249,12 +258,12 @@ export default function CalendarSeriesCard({ sid, columns, dateColGuess, onConfi
         {(!frequency || nSelected === 0) && (
           <span className="text-[12px] text-subtle text-right">
             {nSelected === 0
-              ? 'Cochez au moins une série à analyser.'
-              : 'Confirmez la fréquence pour continuer.'}
+              ? t('calendar.needSeries')
+              : t('calendar.needFrequency')}
           </span>
         )}
         <Button icon={Check} loading={confirming} disabled={!frequency || nSelected === 0} onClick={handleConfirm}>
-          Confirmer le calendrier
+          {t('calendar.confirm')}
         </Button>
       </div>
     </div>

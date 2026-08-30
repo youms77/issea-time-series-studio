@@ -26,20 +26,20 @@
   if (is.null(sid) || !session_exists(sid)) {
     res$status <- 404
     return(list(err = list(error = TRUE,
-      message_fr = "Session introuvable ou expirée. Importez de nouveau vos données.")))
+      message_fr = tr_("prep_session_expired"))))
   }
   pw <- prepare_work_get(sid)
   if (is.null(pw)) {
     res$status <- 400
     return(list(err = list(error = TRUE,
-      message_fr = "Aucune série configurée : terminez d'abord l'importation.")))
+      message_fr = tr_("prep_no_series"))))
   }
   s <- NULL
   if (need_series) {
     s <- as.character(body$series %||% "")[1]
     if (!(s %in% names(pw$values))) {
       res$status <- 400
-      return(list(err = list(error = TRUE, message_fr = "Série invalide ou absente.")))
+      return(list(err = list(error = TRUE, message_fr = tr_("prep_invalid_series"))))
     }
   }
   list(sid = sid, pw = pw, series = s)
@@ -141,7 +141,7 @@ calendar_diagnose <- function(pw, series) {
   clean <- length(dup_dates) == 0 && n_gap_dates == 0 && !irregular
   list(
     clean = clean, n = n,
-    freq = freq, freq_fr = unname(FREQ_LABELS_FR[freq]) %||% freq,
+    freq = freq, freq_fr = freq_label(freq),
     start = format(dates[1], "%Y-%m-%d"), end = format(dates[n], "%Y-%m-%d"),
     duplicates = list(n = length(dup_dates),
                       dates = as.list(format(dup_dates, "%Y-%m-%d")),
@@ -203,11 +203,11 @@ calendar_apply_gaps <- function(pw) {
   dates <- pw$dates; freq <- pw$freq
   if (is.na(freq) || !(freq %in% names(FREQ_SEQ_BY))) {
     return(list(pw = pw, n_inserted = 0L,
-      error = "Fréquence inconnue : impossible de reconstruire un calendrier régulier."))
+      error = tr_("prep_cal_unknown_freq")))
   }
   if (any(duplicated(dates))) {
     return(list(pw = pw, n_inserted = 0L,
-      error = "Des doublons de dates subsistent : corrigez-les d'abord, sinon le calendrier ne peut être reconstruit."))
+      error = tr_("prep_cal_duplicates_remain")))
   }
   u <- sort(unique(dates))
   full <- seq.Date(u[1], u[length(u)], by = FREQ_SEQ_BY[[freq]])
@@ -231,11 +231,11 @@ FREQ_ORDER <- c(daily = 1L, weekly = 2L, monthly = 3L, quarterly = 4L, annual = 
 calendar_apply_aggregate <- function(pw, target_freq, how) {
   cur <- pw$freq
   if (is.na(cur) || !(cur %in% names(FREQ_ORDER)) || !(target_freq %in% names(FREQ_ORDER))) {
-    return(list(pw = pw, error = "Fréquence source ou cible non prise en charge pour l'agrégation."))
+    return(list(pw = pw, error = tr_("prep_agg_unsupported_freq")))
   }
   if (FREQ_ORDER[[target_freq]] <= FREQ_ORDER[[cur]]) {
     return(list(pw = pw,
-      error = "La fréquence cible doit être plus grossière que la fréquence actuelle (par exemple mensuel → trimestriel)."))
+      error = tr_("prep_agg_target_coarser")))
   }
   if (!(how %in% c("sum", "mean"))) how <- "mean"
   n_before <- length(pw$dates)
@@ -284,33 +284,30 @@ missing_diagnose <- function(pw, series) {
        complete = n_missing == 0L)
 }
 
-# Libellés français des méthodes d'imputation (journalisation + réponses).
-IMPUTE_METHOD_FR <- c(
-  linear = "interpolation linéaire",
-  spline = "interpolation par spline",
-  stine  = "interpolation de Stineman",
-  locf   = "report de la dernière valeur connue (LOCF)",
-  nocb   = "report de la valeur suivante (NOCB)",
-  ma     = "moyenne mobile",
-  kalman_struct = "lissage de Kalman (modèle structurel)",
-  kalman_arima  = "lissage de Kalman (modèle ARIMA)",
-  seadec = "imputation avec désaisonnalisation")
+# Libellé d'une méthode d'imputation dans la langue de la requête (journalisation
+# + réponses). Les CODES (linear, seadec…) restent la valeur d'échange avec le
+# frontend ; seul le libellé change de langue.
+IMPUTE_METHOD_CODES <- c("linear", "spline", "stine", "locf", "nocb", "ma",
+                         "kalman_struct", "kalman_arima", "seadec")
+
+impute_method_label <- function(method) {
+  m <- as.character(method)[1]
+  if (!(m %in% IMPUTE_METHOD_CODES)) return(m)
+  tr_(paste0("prep_impute_", m))
+}
 
 #' Impute les manquants d'une série selon `method`. Ne modifie PAS la copie de
 #' travail : renvoie le vecteur imputé + les indices imputés, à charge de
 #' l'appelant de persister. Repli honnête si imputeTS est absent.
 impute_series <- function(pw, series, method, params = list()) {
   if (!requireNamespace("imputeTS", quietly = TRUE)) {
-    return(list(available = FALSE, message_fr = paste0(
-      "Le module d'imputation des valeurs manquantes n'est pas disponible sur ",
-      "le serveur (bibliothèque non installée). Les autres volets restent ",
-      "accessibles ; signalez-le à l'administrateur.")))
+    return(list(available = FALSE, message_fr = tr_("prep_impute_unavailable")))
   }
   v <- as.numeric(pw$values[[series]])
   if (!anyNA(v) && all(is.finite(v))) {
     return(list(available = TRUE, ok = TRUE, no_missing = TRUE, values = v,
                 imputed_idx = integer(0), n_imputed = 0L, n_remaining = 0L,
-                message_fr = "Cette série ne contient aucune valeur manquante : aucune imputation nécessaire."))
+                message_fr = tr_("prep_impute_no_missing")))
   }
   x <- make_ts(v, pw)   # make_ts n'utilise que dates[1], freq, period
   res <- tryCatch({
@@ -337,14 +334,9 @@ impute_series <- function(pw, series, method, params = list()) {
     msg <- conditionMessage(res)
     seadec_short <- identical(msg, "__NOSEASON__") ||
                     grepl("periodic|periods", msg, ignore.case = TRUE)
-    message_fr <- if (seadec_short)
-        paste0("L'imputation avec désaisonnalisation exige une série saisonnière ",
-               "comptant assez de cycles complets (au moins trois). Cette série n'en ",
-               "a pas suffisamment : choisissez une autre méthode (par exemple le ",
-               "lissage de Kalman ou une interpolation).")
-      else if (identical(msg, "__UNKNOWN__"))
-        "Méthode d'imputation inconnue."
-      else paste0("L'imputation n'a pas abouti sur cette série : ", msg)
+    message_fr <- if (seadec_short) tr_("prep_impute_seadec_short")
+      else if (identical(msg, "__UNKNOWN__")) tr_("prep_impute_unknown_method")
+      else tr_("prep_impute_failed", msg)
     return(list(available = TRUE, ok = FALSE, message_fr = message_fr))
   }
 
@@ -354,7 +346,7 @@ impute_series <- function(pw, series, method, params = list()) {
   list(available = TRUE, ok = TRUE, values = v_after,
        imputed_idx = as.integer(imputed_idx),
        n_imputed = length(imputed_idx), n_remaining = as.integer(n_remaining),
-       method_fr = unname(IMPUTE_METHOD_FR[method]) %||% method)
+       method_fr = impute_method_label(method))
 }
 
 # ==============================================================================
@@ -371,10 +363,15 @@ impute_series <- function(pw, series, method, params = list()) {
 # (transformée si une transformation est active) : les volets ④ et ⑤ la lisent
 # directement, sans jamais retransformer.
 
-TRANSFORM_METHOD_FR <- c(none = "aucune transformation",
-                         log = "transformation logarithmique",
-                         boxcox = "transformation de Box-Cox",
-                         sqrt = "transformation racine carrée")
+# Libellé d'une méthode de transformation dans la langue de la requête. Les
+# CODES (none, log, boxcox, sqrt) restent la valeur d'échange avec le frontend.
+TRANSFORM_METHOD_CODES <- c("none", "log", "boxcox", "sqrt")
+
+transform_method_label <- function(method) {
+  m <- as.character(method)[1]
+  if (!(m %in% TRANSFORM_METHOD_CODES)) return(m)
+  tr_(paste0("prep_tf_", m))
+}
 
 #' Série d'origine (échelle brute, post-imputation) d'une série de travail :
 #' la sauvegarde pré-transformation si elle existe, sinon la valeur courante
@@ -397,12 +394,8 @@ transform_diagnose <- function(pw, series, expl_ctx = list()) {
   prev <- expl_ctx[[series]]$transform_recommendation$method
   changed <- !is.null(prev) && !identical(prev, rec$method)
   warning_fr <- if (isTRUE(changed))
-    sprintf(paste0("La recommandation a changé depuis l'exploration : « %s » y était ",
-                   "conseillée, « %s » l'est désormais. L'imputation des valeurs ",
-                   "manquantes a modifié le diagnostic de variance : réexaminez le ",
-                   "graphique avant d'appliquer."),
-            unname(TRANSFORM_METHOD_FR[prev]) %||% prev,
-            unname(TRANSFORM_METHOD_FR[rec$method]) %||% rec$method)
+    tr_("prep_tf_changed_reco", transform_method_label(prev),
+        transform_method_label(rec$method))
   else NULL
 
   list(recommendation = rec, prev_method = prev, changed = changed,
@@ -428,17 +421,14 @@ transform_apply_series <- function(pw, series, method, lambda = NULL, shift = NU
     if (has_c) {
       if (suppressWarnings(min(base_v + c_in, na.rm = TRUE)) <= 0)
         return(list(ok = FALSE, refused = TRUE,
-          message_fr = "Le décalage fourni ne rend pas toutes les valeurs strictement positives : le logarithme reste indéfini."))
+          message_fr = tr_("prep_tf_log_shift_insufficient")))
       return(list(ok = TRUE, values = log(base_v + c_in), base_v = base_v,
                   method = "log", lambda = NA_real_, shift = c_in))
     }
     if (is.finite(vmin) && vmin <= 0) {
       c_prop <- round(-vmin + 1, 6)
       return(list(ok = FALSE, refused = TRUE, proposed_shift = c_prop,
-        message_fr = sprintf(paste0("Le logarithme n'est pas défini pour des valeurs ",
-          "négatives ou nulles (minimum de la série = %.4g). Vous pouvez appliquer un ",
-          "logarithme décalé log(x + c) avec c = %.4g, ou choisir une autre transformation."),
-          vmin, c_prop)))
+        message_fr = tr_("prep_tf_log_undefined", vmin, c_prop)))
     }
     return(list(ok = TRUE, values = log(base_v), base_v = base_v,
                 method = "log", lambda = NA_real_, shift = NA_real_))
@@ -449,9 +439,7 @@ transform_apply_series <- function(pw, series, method, lambda = NULL, shift = NU
     if (suppressWarnings(min(shifted, na.rm = TRUE)) < 0) {
       c_prop <- round(-vmin, 6)
       return(list(ok = FALSE, refused = TRUE, proposed_shift = c_prop,
-        message_fr = sprintf(paste0("La racine carrée n'est pas définie pour des valeurs ",
-          "négatives (minimum = %.4g). Décalez la série (c = %.4g) ou choisissez une autre ",
-          "transformation."), vmin, c_prop)))
+        message_fr = tr_("prep_tf_sqrt_undefined", vmin, c_prop)))
     }
     return(list(ok = TRUE, values = sqrt(shifted), base_v = base_v,
                 method = "sqrt", lambda = NA_real_, shift = if (has_c) c_in else NA_real_))
@@ -461,32 +449,32 @@ transform_apply_series <- function(pw, series, method, lambda = NULL, shift = NU
     lam <- suppressWarnings(as.numeric(lambda))
     if (length(lam) != 1 || !is.finite(lam))
       return(list(ok = FALSE, refused = TRUE,
-        message_fr = "Le paramètre λ de la transformation de Box-Cox est manquant ou invalide."))
+        message_fr = tr_("prep_tf_boxcox_lambda_missing")))
     shifted <- if (has_c) base_v + c_in else base_v
     if (suppressWarnings(min(shifted, na.rm = TRUE)) <= 0) {
       c_prop <- round(-vmin + 1, 6)
       return(list(ok = FALSE, refused = TRUE, proposed_shift = c_prop,
-        message_fr = sprintf(paste0("La transformation de Box-Cox exige des valeurs ",
-          "strictement positives (minimum = %.4g). Utilisez la forme décalée (c = %.4g) ",
-          "ou une autre transformation."), vmin, c_prop)))
+        message_fr = tr_("prep_tf_boxcox_positive", vmin, c_prop)))
     }
     tv <- tryCatch(as.numeric(forecast::BoxCox(shifted, lambda = lam)),
                    error = function(e) e)
     if (inherits(tv, "error"))
       return(list(ok = FALSE, refused = FALSE,
-        message_fr = paste0("La transformation de Box-Cox a échoué : ", conditionMessage(tv))))
+        message_fr = tr_("prep_tf_boxcox_failed", conditionMessage(tv))))
     return(list(ok = TRUE, values = tv, base_v = base_v,
                 method = "boxcox", lambda = lam, shift = if (has_c) c_in else NA_real_))
   }
 
-  list(ok = FALSE, refused = FALSE, message_fr = "Transformation inconnue.")
+  list(ok = FALSE, refused = FALSE, message_fr = tr_("prep_tf_unknown"))
 }
 
-#' Phrase FR décrivant une transformation appliquée (journalisation + verdict).
+#' Phrase décrivant une transformation appliquée, dans la langue de la requête
+#' (journalisation + verdict). NOM HÉRITÉ : le suffixe `_fr` désigne le champ, pas
+#' la langue — comme partout ailleurs dans le contrat d'API.
 transform_label_fr <- function(method, lambda = NA, shift = NA) {
-  base <- unname(TRANSFORM_METHOD_FR[method]) %||% method
+  base <- transform_method_label(method)
   sh <- if (is.finite(suppressWarnings(as.numeric(shift))) && as.numeric(shift) != 0)
-    sprintf(" décalée (c = %.4g)", as.numeric(shift)) else ""
+    tr_("prep_tf_shifted_suffix", as.numeric(shift)) else ""
   lm <- if (identical(method, "boxcox") && is.finite(suppressWarnings(as.numeric(lambda))))
     sprintf(" (λ = %.3f)", as.numeric(lambda)) else ""
   paste0(base, lm, sh)
@@ -506,9 +494,9 @@ transform_plot_df <- function(pw, series) {
   label_fr <- transform_label_fr(tr$method, tr$lambda, tr$shift)
   rbind(
     data.frame(date = pw$dates, value = as.numeric(before),
-               panel = "Avant (échelle d'origine)", stringsAsFactors = FALSE),
+               panel = tr_("prep_tf_panel_before"), stringsAsFactors = FALSE),
     data.frame(date = pw$dates, value = as.numeric(after),
-               panel = sprintf("Après (%s)", label_fr), stringsAsFactors = FALSE))
+               panel = tr_("prep_tf_panel_after", label_fr), stringsAsFactors = FALSE))
 }
 
 # ==============================================================================
@@ -519,15 +507,23 @@ transform_plot_df <- function(pw, series) {
 # atypiques, sur la SÉRIE TRANSFORMÉE du volet ③. Un changement de niveau (LS)
 # est littéralement une rupture : il est copié comme candidat vers le volet ⑤.
 
-OUTLIER_TYPE_FR <- c(
-  AO = "choc ponctuel (AO)", LS = "changement de niveau (LS)",
-  TC = "choc transitoire (TC)", IO = "choc innovationnel (IO)")
+# Types (AO/LS/TC/IO) et traitements : les CODES restent la valeur d'échange,
+# seul le libellé suit la langue de la requête.
+OUTLIER_TYPE_CODES <- c("AO", "LS", "TC", "IO")
+OUTLIER_TREATMENT_CODES <- c("replace_adjusted", "replace_interpolated",
+                             "winsorize", "keep_indicator")
 
-OUTLIER_TREATMENT_FR <- c(
-  replace_adjusted = "remplacé par la valeur ajustée du modèle",
-  replace_interpolated = "remplacé par interpolation linéaire",
-  winsorize = "winsorisé (ramené aux 5e/95e centiles)",
-  keep_indicator = "conservé, avec création d'une indicatrice")
+outlier_type_label <- function(type) {
+  ty <- as.character(type)[1]
+  if (!(ty %in% OUTLIER_TYPE_CODES)) return(ty)
+  tr_(paste0("prep_out_type_", ty))
+}
+
+outlier_treatment_label <- function(action) {
+  a <- as.character(action)[1]
+  if (!(a %in% OUTLIER_TREATMENT_CODES)) return(a)
+  tr_(paste0("prep_out_tr_", a))
+}
 
 #' Ordre ARIMA lisible depuis forecast::arimaorder().
 arima_order_fr <- function(ord) {
@@ -544,15 +540,11 @@ arima_order_fr <- function(ord) {
 #' l'ordre ARIMA retenu. NE modifie PAS la copie de travail.
 detect_outliers <- function(pw, series, types = c("AO", "LS", "TC"), cval = 3.5) {
   if (!requireNamespace("tsoutliers", quietly = TRUE)) {
-    return(list(available = FALSE, message_fr = paste0(
-      "Le module de détection des points atypiques n'est pas disponible sur le ",
-      "serveur (bibliothèque non installée). Signalez-le à l'administrateur.")))
+    return(list(available = FALSE, message_fr = tr_("prep_out_unavailable")))
   }
   v <- as.numeric(pw$values[[series]])
   if (anyNA(v) || any(!is.finite(v))) {
-    return(list(available = TRUE, ok = FALSE, message_fr = paste0(
-      "La série contient encore des valeurs manquantes : complétez l'imputation ",
-      "(volet ②) avant de détecter les points atypiques.")))
+    return(list(available = TRUE, ok = FALSE, message_fr = tr_("prep_out_missing_values")))
   }
   types <- intersect(as.character(types), c("AO", "LS", "TC", "IO"))
   if (length(types) == 0) types <- c("AO", "LS", "TC")
@@ -565,9 +557,8 @@ detect_outliers <- function(pw, series, types = c("AO", "LS", "TC"), cval = 3.5)
                     args.tsmethod = list(allowdrift = TRUE, ic = "aic")),
     error = function(e) e)
   if (inherits(res, "error")) {
-    return(list(available = TRUE, ok = FALSE, message_fr = paste0(
-      "La détection des points atypiques n'a pas abouti sur cette série : ",
-      conditionMessage(res))))
+    return(list(available = TRUE, ok = FALSE,
+                message_fr = tr_("prep_out_detect_failed", conditionMessage(res))))
   }
 
   od <- res$outliers
@@ -576,7 +567,7 @@ detect_outliers <- function(pw, series, types = c("AO", "LS", "TC"), cval = 3.5)
     outliers <- lapply(seq_len(nrow(od)), function(i) {
       ind <- as.integer(od$ind[i]); ty <- as.character(od$type[i])
       list(id = ind, ind = ind, date = format(pw$dates[ind], "%Y-%m-%d"),
-           type = ty, type_fr = unname(OUTLIER_TYPE_FR[ty]) %||% ty,
+           type = ty, type_fr = outlier_type_label(ty),
            magnitude = as.numeric(od$coefhat[i]), t_stat = as.numeric(od$tstat[i]))
     })
   }
@@ -594,7 +585,7 @@ outliers_treat_series <- function(pw, series, action, ids, cache) {
   ids <- as.integer(ids)
   sel <- Filter(function(o) o$ind %in% ids, outliers)
   if (length(sel) == 0) {
-    return(list(ok = FALSE, message_fr = "Aucun point atypique sélectionné à traiter."))
+    return(list(ok = FALSE, message_fr = tr_("prep_out_none_selected")))
   }
   inds <- vapply(sel, function(o) o$ind, integer(1))
   action <- as.character(action %||% "")[1]
@@ -602,7 +593,7 @@ outliers_treat_series <- function(pw, series, action, ids, cache) {
   if (action == "replace_adjusted") {
     yadj <- cache$yadj
     if (is.null(yadj) || length(yadj) != length(v))
-      return(list(ok = FALSE, message_fr = "La série ajustée n'est plus disponible : relancez la détection."))
+      return(list(ok = FALSE, message_fr = tr_("prep_out_adjusted_gone")))
     v[inds] <- yadj[inds]
   } else if (action == "replace_interpolated") {
     v[inds] <- NA_real_
@@ -613,11 +604,11 @@ outliers_treat_series <- function(pw, series, action, ids, cache) {
   } else if (action == "keep_indicator") {
     # valeurs inchangées ; l'indicatrice est enregistrée par l'appelant
   } else {
-    return(list(ok = FALSE, message_fr = "Action de traitement des atypiques inconnue."))
+    return(list(ok = FALSE, message_fr = tr_("prep_out_unknown_action")))
   }
 
   list(ok = TRUE, values = v, inds = inds, sel = sel,
-       action = action, treatment_fr = unname(OUTLIER_TREATMENT_FR[action]) %||% action)
+       action = action, treatment_fr = outlier_treatment_label(action))
 }
 
 # ==============================================================================
@@ -642,21 +633,19 @@ breaks_build <- function(pw, series, spec) {
 break_chow <- function(pw, series, break_date, spec = "level") {
   b <- breaks_build(pw, series, spec); n <- b$n
   k <- match(as.Date(break_date), pw$dates)
-  if (is.na(k)) return(list(ok = FALSE, message_fr = "Date de rupture absente du calendrier de la série."))
+  if (is.na(k)) return(list(ok = FALSE, message_fr = tr_("prep_brk_date_absent")))
   if (k < 3 || k > n - 2)
-    return(list(ok = FALSE, message_fr = "Date de rupture trop proche d'une extrémité pour un test de Chow fiable."))
+    return(list(ok = FALSE, message_fr = tr_("prep_brk_date_too_close")))
   test <- tryCatch(strucchange::sctest(b$form, type = "Chow", point = k, data = b$df),
                    error = function(e) e)
   if (inherits(test, "error"))
-    return(list(ok = FALSE, message_fr = paste0("Le test de Chow n'a pas abouti : ", conditionMessage(test))))
+    return(list(ok = FALSE, message_fr = tr_("prep_brk_chow_failed", conditionMessage(test))))
   p <- unname(test$p.value); stat <- unname(test$statistic)
   reject <- is.finite(p) && p < 0.05
   list(ok = TRUE, statistic = stat, p_value = p, k = k,
        break_date = format(pw$dates[k], "%Y-%m-%d"), spec = spec, reject = reject,
-       verdict_fr = if (reject)
-         sprintf("H0 rejetée (F = %.3g, p = %.3g) : une rupture est plausible à cette date. Elle reste CANDIDATE : verdict à la Stationnarisation.", stat, p)
-       else
-         sprintf("H0 non rejetée (F = %.3g, p = %.3g) : pas de rupture décelée à cette date précise.", stat, p))
+       verdict_fr = if (reject) tr_("prep_brk_chow_reject", stat, p)
+       else tr_("prep_brk_chow_noreject", stat, p))
 }
 
 #' Test sup-F / Quandt-Andrews : F à chaque date candidate, supremum vs valeurs
@@ -666,7 +655,7 @@ break_supf <- function(pw, series, spec = "level", trim = 0.15) {
   trim <- suppressWarnings(as.numeric(trim)); if (!is.finite(trim) || trim < 0.05 || trim > 0.3) trim <- 0.15
   fs <- tryCatch(strucchange::Fstats(b$form, from = trim, data = b$df), error = function(e) e)
   if (inherits(fs, "error"))
-    return(list(ok = FALSE, message_fr = paste0("Le test sup-F n'a pas abouti : ", conditionMessage(fs))))
+    return(list(ok = FALSE, message_fr = tr_("prep_brk_supf_failed", conditionMessage(fs))))
   fvals <- as.numeric(fs$Fstats)
   test <- strucchange::sctest(fs, type = "supF")
   bound <- suppressWarnings(as.numeric(strucchange::boundary(fs, alpha = 0.05))[1])
@@ -681,10 +670,8 @@ break_supf <- function(pw, series, spec = "level", trim = 0.15) {
        break_k = bpk, break_date = format(pw$dates[bpk], "%Y-%m-%d"),
        spec = spec, trim = trim, reject = reject, trajectory = traj,
        verdict_fr = if (reject)
-         sprintf("Rupture significative (sup-F = %.3g, p = %.3g) : date la plus probable %s. Elle reste CANDIDATE : verdict à la Stationnarisation.",
-                 stat, p, format(pw$dates[bpk], "%Y-%m-%d"))
-       else
-         sprintf("Pas de rupture significative (sup-F = %.3g, p = %.3g) au seuil d'Andrews.", stat, p))
+         tr_("prep_brk_supf_reject", stat, p, format(pw$dates[bpk], "%Y-%m-%d"))
+       else tr_("prep_brk_supf_noreject", stat, p))
 }
 
 #' Critère LWZ (Liu, Wu et Zidek, 1997) : Schwarz MODIFIÉ, à pénalité plus lourde.
@@ -749,7 +736,7 @@ break_bairperron <- function(pw, series, spec = "level", max_breaks = NULL,
                    strucchange::breakpoints(b$form, h = trim, breaks = max_breaks, data = b$df)),
                  error = function(e) e)
   if (inherits(bp, "error"))
-    return(list(ok = FALSE, message_fr = paste0("La procédure de Bai-Perron n'a pas abouti : ", conditionMessage(bp))))
+    return(list(ok = FALSE, message_fr = tr_("prep_brk_bp_failed", conditionMessage(bp))))
 
   sm <- summary(bp)
   rss_bic <- sm$RSS   # matrice lignes RSS/BIC, colonnes 0..max_breaks
@@ -777,6 +764,8 @@ break_bairperron <- function(pw, series, spec = "level", max_breaks = NULL,
   forced <- suppressWarnings(as.integer(n_breaks %||% NA))
   user_choice <- is.finite(forced) && forced >= 0L && forced <= max_breaks
   n_opt <- if (user_choice) forced else n_lwz
+  # Valeur INTERNE, jamais traduite : elle est comparée par identical() plus bas
+  # et voyage telle quelle jusqu'au frontend. Seul son libellé change de langue.
   criterion <- if (user_choice) "utilisateur" else "LWZ"
   at_cap <- n_opt == max_breaks && max_breaks > 0L
 
@@ -819,35 +808,26 @@ break_bairperron <- function(pw, series, spec = "level", max_breaks = NULL,
 #' n'est pas identifié, seulement contraint.
 break_bp_verdict_fr <- function(n_opt, criterion, n_bic, n_lwz, breaks_out,
                                 at_cap, max_breaks, min_seg) {
+  # `criterion` reste la valeur interne ; c'est `criterion_fr` qui s'écrit dans
+  # la phrase, dans la langue de la requête.
+  criterion_fr <- if (identical(criterion, "utilisateur")) tr_("prep_brk_criterion_user") else criterion
   if (n_opt == 0) {
-    return(sprintf(paste0(
-      "Aucune rupture retenue : le modèle sans rupture est préféré (critère %s ; ",
-      "le BIC en aurait retenu %d). Chaque segment doit compter au moins %d observations."),
-      criterion, n_bic, min_seg))
+    return(tr_("prep_brk_bp_none", criterion_fr, n_bic, min_seg))
   }
   dates_fr <- vapply(breaks_out, function(b) {
     if (!is.na(b$ci_low) && !is.na(b$ci_high))
-      sprintf("%s (intervalle %s à %s)", b$date, b$ci_low, b$ci_high)
+      tr_("prep_brk_bp_interval", b$date, b$ci_low, b$ci_high)
     else b$date
   }, character(1))
-  parts <- c(sprintf("%d rupture(s) retenue(s) par le critère %s : %s.",
-                     n_opt, criterion, paste(dates_fr, collapse = " ; ")))
+  parts <- c(tr_("prep_brk_bp_kept", n_opt, criterion_fr,
+                 paste(dates_fr, collapse = tr_("prep_sum_sep"))))
   if (!identical(criterion, "utilisateur") && n_bic != n_lwz) {
-    parts <- c(parts, sprintf(paste0(
-      "Le BIC en retiendrait %d. Le LWZ fait foi ici : il pénalise plus lourdement ",
-      "chaque rupture ajoutée, là où le BIC en surestime le nombre dès que les ",
-      "erreurs sont autocorrélées."), n_bic))
+    parts <- c(parts, tr_("prep_brk_bp_bic_disagree", n_bic))
   }
   if (at_cap) {
-    parts <- c(parts, sprintf(paste0(
-      "ATTENTION : ce nombre est le MAXIMUM autorisé (%d, imposé par une longueur ",
-      "minimale de %d observations par segment). Le critère n'a donc pas choisi, il ",
-      "a buté sur la limite : le nombre de ruptures n'est pas identifié."),
-      max_breaks, min_seg))
+    parts <- c(parts, tr_("prep_brk_bp_at_cap", max_breaks, min_seg))
   }
-  parts <- c(parts, paste0(
-    "Ces ruptures restent CANDIDATES : leur verdict est rendu conjointement avec ",
-    "la racine unitaire, à l'étape Stationnarisation."))
+  parts <- c(parts, tr_("prep_brk_bp_still_candidates"))
   paste(parts, collapse = " ")
 }
 
@@ -923,13 +903,12 @@ trading_days_period <- function(date, freq) {
 #' tendance et saisonnalité). available:false si fréquence non pertinente.
 calendar_effects_detect <- function(pw, series) {
   if (!(pw$freq %in% c("monthly", "quarterly"))) {
-    return(list(available = FALSE, reason = "frequency", message_fr = paste0(
-      "Les effets de calendrier (jours ouvrables, année bissextile) ne concernent ",
-      "que les séries mensuelles ou trimestrielles : ce volet ne s'applique pas ici.")))
+    return(list(available = FALSE, reason = "frequency",
+                message_fr = tr_("prep_ce_freq_na")))
   }
   v <- as.numeric(pw$values[[series]]); dates <- pw$dates; n <- length(v)
   if (anyNA(v)) return(list(available = TRUE, ok = FALSE,
-    message_fr = "La série doit être complète (imputée) avant l'analyse des effets de calendrier."))
+    message_fr = tr_("prep_ce_incomplete")))
 
   # NB : indexer avec `[` (et non vapply direct sur le vecteur Date, dont `[[`
   # perdrait la classe Date et casserait lubridate::floor_date).
@@ -940,10 +919,7 @@ calendar_effects_detect <- function(pw, series) {
 
   x13 <- requireNamespace("seasonal", quietly = TRUE) &&
          nzchar(Sys.getenv("X13_PATH"))
-  method_fr <- if (x13)
-    "régression X-13ARIMA-SEATS"
-  else
-    "régression sur le nombre de jours ouvrables et l'année bissextile (le moteur X-13ARIMA-SEATS n'est pas installé sur le serveur)"
+  method_fr <- if (x13) tr_("prep_ce_method_x13") else tr_("prep_ce_method_fallback")
 
   # Régression maison, en contrôlant tendance (tt) et saisonnalité (cyc).
   drop_leap <- length(unique(leap)) < 2
@@ -951,10 +927,10 @@ calendar_effects_detect <- function(pw, series) {
   fit <- tryCatch(stats::lm(form, data = df), error = function(e) e)
   if (inherits(fit, "error"))
     return(list(available = TRUE, ok = FALSE,
-                message_fr = paste0("La régression des effets de calendrier a échoué : ", conditionMessage(fit))))
+                message_fr = tr_("prep_ce_regression_failed", conditionMessage(fit))))
   co <- summary(fit)$coefficients
   eff <- list()
-  reg_fr <- c(td = "jours ouvrables", leap = "année bissextile")
+  reg_fr <- c(td = tr_("prep_ce_td"), leap = tr_("prep_ce_leap"))
   for (nm in c("td", "leap")) {
     if (nm %in% rownames(co)) {
       p <- co[nm, 4]
@@ -999,9 +975,9 @@ calendar_plot_df <- function(pw, series) {
   if (is.null(before) || is.null(after)) return(NULL)
   rbind(
     data.frame(date = pw$dates, value = as.numeric(before),
-               panel = "Avant", stringsAsFactors = FALSE),
+               panel = tr_("prep_ce_panel_before"), stringsAsFactors = FALSE),
     data.frame(date = pw$dates, value = as.numeric(after),
-               panel = "Après (effets retirés)", stringsAsFactors = FALSE))
+               panel = tr_("prep_ce_panel_after"), stringsAsFactors = FALSE))
 }
 
 # ==============================================================================
@@ -1013,9 +989,14 @@ calendar_plot_df <- function(pw, series) {
 # un trou de calendrier CRÉE une valeur manquante. Ils forment donc un seul volet,
 # « Qualité des données ». Les deux statuts sous-jacents restent distincts dans
 # `pw$status` ; seul leur regroupement change ici.
-PREP_VOLET_FR <- c(quality = "Qualité des données",
-                   transform = "Transformation", outliers = "Points atypiques",
-                   breaks = "Ruptures")
+PREP_VOLET_CODES <- c("quality", "transform", "outliers", "breaks")
+
+#' Intitulé d'un volet dans la langue de la requête.
+prep_volet_label <- function(volet) {
+  v <- as.character(volet)
+  vapply(v, function(x) if (x %in% PREP_VOLET_CODES) tr_(paste0("prep_volet_", x)) else x,
+         character(1), USE.NAMES = FALSE)
+}
 
 #' Ce qu'il reste précisément à faire sur une série pour un volet donné. Un
 #' « Continuer » grisé sans raison est ce qui a perdu l'utilisateur au test :
@@ -1028,23 +1009,22 @@ prepare_missing_action_fr <- function(pw, series, volet, cal_ok) {
       dg <- tryCatch(calendar_diagnose(pw, s), error = function(e) NULL)
       nd <- (dg$duplicates$n %||% 0L); ng <- (dg$gaps$n_dates %||% 0L)
       what <- character(0)
-      if (nd > 0) what <- c(what, sprintf("%d date(s) en double", nd))
-      if (ng > 0) what <- c(what, sprintf("%d période(s) manquante(s)", ng))
+      if (nd > 0) what <- c(what, tr_("prep_act_duplicates", nd))
+      if (ng > 0) what <- c(what, tr_("prep_act_gaps", ng))
       return(if (length(what))
-        sprintf("corriger le calendrier (%s), ou décider de ne rien corriger",
-                paste(what, collapse = " et "))
-        else "valider le calendrier, ou décider de ne rien corriger")
+        tr_("prep_act_fix_calendar", paste(what, collapse = tr_("prep_act_and")))
+        else tr_("prep_act_validate_calendar"))
     }
     md <- tryCatch(missing_diagnose(pw, s), error = function(e) NULL)
     nm <- md$n_missing %||% 0L
-    return(if (nm > 0) sprintf("imputer %d valeur(s) manquante(s)", nm)
-           else "lancer la détection des valeurs manquantes")
+    return(if (nm > 0) tr_("prep_act_impute", nm)
+           else tr_("prep_act_run_missing_detect"))
   }
   switch(volet,
-    transform = "appliquer une transformation, ou choisir « aucune »",
-    outliers  = "traiter les points atypiques détectés, ou décider de n'en traiter aucun",
-    breaks    = "trancher le sort des ruptures candidates (conserver, écarter, ou aucune action)",
-    "résoudre ce volet")
+    transform = tr_("prep_act_transform"),
+    outliers  = tr_("prep_act_outliers"),
+    breaks    = tr_("prep_act_breaks"),
+    tr_("prep_act_generic"))
 }
 
 #' État de résolution des volets ①→④ par série (le volet ⑤, effets de calendrier,
@@ -1068,7 +1048,7 @@ prepare_resolution <- function(pw) {
     actions <- list()
     for (v in unresolved) actions[[v]] <- prepare_missing_action_fr(pw, s, v, cal_ok)
     list(series = s, label = pw_label(pw, s), resolved = all(res),
-         unresolved_fr = unname(PREP_VOLET_FR[unresolved]), detail = as.list(res),
+         unresolved_fr = prep_volet_label(unresolved), detail = as.list(res),
          # Les deux statuts d'origine restent lisibles : le volet est fusionné à
          # l'écran, pas dans les données.
          quality_detail = list(calendar = isTRUE(cal_ok), missing = miss_ok),
@@ -1092,7 +1072,7 @@ prepare_summary <- function(sid, pw) {
                               !identical(t$method, "none"), logical(1))),
     n_outliers = length(ctx$anomalies$outliers %||% list()),
     n_breaks_candidates = length(ctx$anomalies$breaks %||% list()),
-    freq_fr = unname(FREQ_LABELS_FR[pw$freq]) %||% pw$freq,
+    freq_fr = freq_label(pw$freq),
     n_obs = length(pw$dates))
 }
 
@@ -1126,20 +1106,24 @@ prepare_step_summary <- function(sid, pw) {
     # ---- Structure temporelle & valeurs manquantes
     cal <- pick("calendar_fix")
     if (length(cal) > 0) {
-      add("Structure temporelle",
-          sprintf("Calendrier corrigé : %s.",
-                  paste(unique(vapply(cal, function(t) t$label_fr %||% "correction appliquée",
-                                      character(1))), collapse = " ; ")))
+      add(tr_("prep_sum_volet_structure"),
+          tr_("prep_sum_calendar_fixed",
+              paste(unique(vapply(cal, function(t) t$label_fr %||% tr_("prep_sum_fix_applied"),
+                                  character(1))), collapse = tr_("prep_sum_sep"))))
     }
     imp <- pick("imputation")
     if (length(imp) > 0) {
-      add("Valeurs manquantes",
-          sprintf("Valeurs manquantes imputées (%s).",
-                  paste(unique(vapply(imp, function(t) t$label_fr %||% t$method %||% "méthode non précisée",
-                                      character(1))), collapse = " ; ")))
+      add(tr_("prep_sum_volet_missing"),
+          tr_("prep_sum_missing_imputed",
+              paste(unique(vapply(imp, function(t)
+                                    # `method_fr` est le champ REELLEMENT journalise par
+                                    # missing-impute ; sans lui, le recit affichait le
+                                    # code brut (« linear ») au lieu du libelle traduit.
+                                    t$label_fr %||% t$method_fr %||% t$method %||% tr_("prep_sum_method_unspecified"),
+                                  character(1))), collapse = tr_("prep_sum_sep"))))
     } else if (length(cal) == 0) {
-      add("Structure et manquants",
-          "Aucune correction nécessaire : calendrier régulier et série complète.", "neutral")
+      add(tr_("prep_sum_volet_structure_missing"),
+          tr_("prep_sum_no_correction_needed"), "neutral")
     }
 
     # ---- Transformation
@@ -1147,20 +1131,20 @@ prepare_step_summary <- function(sid, pw) {
     if (length(tr) > 0) {
       last <- tr[[length(tr)]]
       if (identical(last$method, "none")) {
-        add("Transformation", "Aucune transformation de variance appliquée (choix assumé).", "neutral")
+        add(tr_("prep_sum_volet_transform"), tr_("prep_sum_no_transform"), "neutral")
       } else {
-        add("Transformation", sprintf("%s appliquée.", last$label_fr %||% last$method))
+        add(tr_("prep_sum_volet_transform"),
+            tr_("prep_sum_transform_applied", last$label_fr %||% last$method))
       }
     }
 
     # ---- Points atypiques
     os <- Filter(function(o) identical(o$series, s), outliers)
     if (length(os) > 0) {
-      treats <- unique(vapply(os, function(o) o$treatment_fr %||% o$decision %||% "conservé",
+      treats <- unique(vapply(os, function(o) o$treatment_fr %||% o$decision %||% tr_("prep_sum_kept"),
                               character(1)))
-      add("Points atypiques",
-          sprintf("%d point(s) atypique(s) détecté(s) ; traitement retenu : %s.",
-                  length(os), paste(treats, collapse = ", ")))
+      add(tr_("prep_sum_volet_outliers"),
+          tr_("prep_sum_outliers", length(os), paste(treats, collapse = ", ")))
     }
 
     # ---- Ruptures
@@ -1168,32 +1152,28 @@ prepare_step_summary <- function(sid, pw) {
     kept <- Filter(function(b) identical(b$decision, "conserver_candidat"), bs)
     if (length(kept) > 0) {
       dates <- vapply(kept, function(b) as.character(b$date), character(1))
-      add("Ruptures",
-          sprintf("%d rupture(s) conservée(s) comme candidate(s) (%s). Leur verdict sera rendu à la Stationnarisation.",
-                  length(kept), paste(dates, collapse = ", ")), "warning")
+      add(tr_("prep_sum_volet_breaks"),
+          tr_("prep_sum_breaks_kept", length(kept), paste(dates, collapse = ", ")), "warning")
     } else if (length(bs) > 0) {
-      add("Ruptures", sprintf("%d rupture(s) testée(s), toutes écartées.", length(bs)), "neutral")
+      add(tr_("prep_sum_volet_breaks"), tr_("prep_sum_breaks_discarded", length(bs)), "neutral")
     }
 
     # ---- Effets de calendrier
     ce <- pick("calendar_effects")
     if (length(ce) > 0) {
-      add("Effets de calendrier",
-          sprintf("Effets de calendrier retirés (%s).",
-                  paste(unique(vapply(ce, function(t) t$label_fr %||% "effets significatifs",
-                                      character(1))), collapse = " ; ")))
+      add(tr_("prep_sum_volet_calendar"),
+          tr_("prep_sum_ce_removed",
+              paste(unique(vapply(ce, function(t) t$label_fr %||% tr_("prep_sum_ce_significant"),
+                                  character(1))), collapse = tr_("prep_sum_sep"))))
     } else if (isTRUE(pw$period < 2L)) {
       # SANS OBJET, et non « pas fait ». En annuel le volet est retiré de
       # l'interface : sans cette ligne, le récit d'étape (et le rapport, qui le
       # relit) laisserait un blanc là où il y a une raison. La distinction est la
       # même que celle du rapport entre « sans objet » et « non couverte ».
-      add("Effets de calendrier",
-          paste0("Sans objet en fréquence annuelle : les jours ouvrables et l'année ",
-                 "bissextile se mesurent à l'intérieur d'une année."), "neutral")
+      add(tr_("prep_sum_volet_calendar"), tr_("prep_sum_ce_na_annual"), "neutral")
     }
 
     list(series = s, label = pw_label(pw, s), items = items, n_items = length(items),
-         note_fr = paste0("Cette version préparée sera figée au moment de terminer l'étape, et ",
-                          "servira de base à toute la suite du parcours."))
+         note_fr = tr_("prep_sum_note"))
   })
 }

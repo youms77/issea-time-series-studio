@@ -12,6 +12,7 @@
    remplacer le placeholder phase par phase.
    ========================================================================== */
 
+import { useTranslation } from 'react-i18next'
 import PageShell from './PageShell.jsx'
 import ContextBanner from '../shared/ContextBanner.jsx'
 import StepSummary from '../shared/StepSummary.jsx'
@@ -33,6 +34,7 @@ export default function StepScaffold({
   showSummary = true,
   nextAction = null,
 }) {
+  const { t } = useTranslation()
   const step = findStepById(stepId)
   if (!step) return null
   const Icon = step.icon
@@ -41,7 +43,7 @@ export default function StepScaffold({
     <PageShell
       title={step.label}
       question={step.question}
-      eyebrow={`Étape ${step.num} / 9`}
+      eyebrow={t('step.ofNine', { num: step.num })}
       description={description}
     >
       {step.hasContext && <ContextBanner />}
@@ -53,11 +55,10 @@ export default function StepScaffold({
             <Icon size={22} strokeWidth={1.75} />
           </span>
           <h2 className="text-[18px] font-semibold tracking-tight text-fg">
-            {step.label} : interface à venir
+            {t('step.placeholderTitle', { label: step.label })}
           </h2>
           <p className="mt-2 text-[14px] text-muted max-w-md mx-auto leading-relaxed">
-            La coquille guidée et le design system sont en place. Les outils de cette étape
-            seront construits dans la phase dédiée du parcours.
+            {t('step.placeholderBody')}
           </p>
         </div>
       )}

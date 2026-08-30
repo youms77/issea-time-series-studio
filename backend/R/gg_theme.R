@@ -173,14 +173,17 @@ scale_x_date_issea <- function(freq = "monthly", n_breaks = 6, expand_right = 0.
                         expand = ggplot2::expansion(mult = c(0.01, expand_right)))
 }
 
-#' Axe des valeurs en notation française (espace fine comme séparateur de
-#' milliers, virgule décimale) : le reste de l'interface est en français, un axe
-#' en notation anglaise détonnait.
+#' Axe des valeurs, marques de milliers/décimale selon la langue de la
+#' requête (lang_marks(), i18n.R) : un axe anglais en notation française
+#' détonnait autant que l'inverse.
 scale_y_num_issea <- function(n_breaks = 5, ...) {
   ggplot2::scale_y_continuous(
     breaks = scales::breaks_pretty(n = n_breaks),
-    labels = function(x) format(x, big.mark = " ", decimal.mark = ",",
-                                 trim = TRUE, scientific = FALSE),
+    labels = function(x) {
+      mk <- lang_marks()
+      format(x, big.mark = mk$big, decimal.mark = mk$dec,
+             trim = TRUE, scientific = FALSE)
+    },
     expand = ggplot2::expansion(mult = c(0.05, 0.08)),
     ...
   )

@@ -1,0 +1,62 @@
+{
+  "page": {
+    "description": "The report is generated from the analysis memory: findings, transformations, tests, models kept, and the decisions that led to them.",
+    "descriptionWithDataset": "{{dataset}}. The report is generated from the analysis memory: findings, transformations, tests, models kept, and the decisions that led to them."
+  },
+  "error": {
+    "noSession": "No active session: import your data first.",
+    "loadFailed": "The report outline could not be loaded.",
+    "unavailable": "Report unavailable",
+    "buildFailed": "Report generation failed.",
+    "buildTitle": "Cannot generate",
+    "downloadFailed": "The download failed."
+  },
+  "gaps": {
+    "title": "Partial report"
+  },
+  "toast": {
+    "ready": "Report ready: {{filename}} ({{count}} section included).",
+    "ready_other": "Report ready: {{filename}} ({{count}} sections included)."
+  },
+  "noSection": "Select at least one section: an empty report would have nothing to say.",
+  "credible": {
+    "title": "What makes this report credible",
+    "text": "The report also traces your decisions and the limitations of the analysis. Work that states its caveats can be discussed; work that hides them invites suspicion."
+  },
+  "summary": {
+    "heading": "The analysis in a few lines",
+    "title": "Journey summary",
+    "rationale": "The report is the witness of the journey, not a second analysis: it restates what was established, exactly as it was established.",
+    "coverage": "The journey covers {{done}} section(s) out of {{applicable}} applicable{{partial}}{{absent}}.",
+    "coveragePartial": ", {{count}} remaining partial",
+    "coveragePartial_other": ", {{count}} remaining partial",
+    "coverageAbsent": " and {{count}} not covered",
+    "coverageAbsent_other": " and {{count}} not covered",
+    "noRecompute": "Every figure in the report comes from computations already carried out: the document reruns no estimation.",
+    "absentAnnounced": "Sections that were not covered are announced as such: a reader will know nothing was left out inadvertently.",
+    "na": "{{count}} section is not applicable to this analysis: it is flagged as such, and not counted as a gap.",
+    "na_other": "{{count}} sections are not applicable to this analysis: they are flagged as such, and not counted as gaps."
+  },
+  "plan": {
+    "title": "Report outline",
+    "headerTitle": "Document header",
+    "titleLabel": "Title",
+    "titleHint": "Leave empty for a title built from the dataset name",
+    "titlePlaceholder": "Time series analysis",
+    "authorLabel": "Author",
+    "authorHint": "Appears under the title; optional",
+    "authorPlaceholder": "Your name"
+  },
+  "formats": {
+    "title": "Generate the report",
+    "recommended": "Recommended",
+    "unavailable": "Unavailable",
+    "build": "Generate the report",
+    "rebuild": "Regenerate",
+    "download": "Download",
+    "buildingNote": "Rendering the charts; this can take a few seconds.",
+    "sizeBytes": "{{n}} B",
+    "sizeKb": "{{n}} KB",
+    "sizeMb": "{{n}} MB"
+  }
+}

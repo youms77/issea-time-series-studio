@@ -19,10 +19,12 @@
    ========================================================================== */
 
 import { useEffect, useState } from 'react'
+import { useTranslation } from 'react-i18next'
 import { Sparkles, Database, BookOpen, ChevronDown } from 'lucide-react'
 import { Alert } from './ui.jsx'
 
 export default function AiAnswer({ result }) {
+  const { t } = useTranslation('ai')
   const hasAnswer = typeof result?.answer_fr === 'string' && result.answer_fr.length > 0
   const [showNote, setShowNote] = useState(!hasAnswer)
 
@@ -41,7 +43,7 @@ export default function AiAnswer({ result }) {
         <section>
           <div className="flex items-center gap-2 mb-2">
             <Database size={13} strokeWidth={1.9} className="text-subtle" />
-            <h4 className="eyebrow">Ce que dit votre analyse</h4>
+            <h4 className="eyebrow">{t('answer.factsTitle')}</h4>
           </div>
           <dl className="rounded-token border border-border bg-surface divide-y divide-[var(--border)]">
             {facts.map((f, i) => (
@@ -58,7 +60,7 @@ export default function AiAnswer({ result }) {
       <section>
         <div className="flex items-center gap-2 mb-2">
           <Sparkles size={13} strokeWidth={1.9} className="text-accent" />
-          <h4 className="eyebrow">Réponse</h4>
+          <h4 className="eyebrow">{t('answer.answerTitle')}</h4>
         </div>
         {hasAnswer ? (
           <div
@@ -71,13 +73,12 @@ export default function AiAnswer({ result }) {
               </p>
             ))}
             <p className="text-[11px] text-subtle mt-2.5 pt-2.5 border-t" style={{ borderColor: 'var(--accent-weak-border)' }}>
-              Généré automatiquement à partir des éléments ci-dessus, à considérer avec esprit critique.
+              {t('answer.answerGenerated')}
             </p>
           </div>
         ) : (
           <Alert tone="neutral">
-            {result.llm_message_fr ||
-              "La rédaction automatique n'est pas disponible. Les faits ci-dessus et la fiche ci-dessous répondent à la question."}
+            {result.llm_message_fr || t('answer.answerUnavailable')}
           </Alert>
         )}
       </section>
@@ -93,7 +94,7 @@ export default function AiAnswer({ result }) {
           >
             <BookOpen size={13} strokeWidth={1.9} className="text-subtle" />
             <h4 className="eyebrow group-hover:text-fg transition-colors">
-              {showNote ? 'Masquer la fiche méthodologique' : 'Pour aller plus loin'}
+              {showNote ? t('answer.noteHide') : t('answer.noteShow')}
             </h4>
             <ChevronDown
               size={13}
@@ -115,7 +116,7 @@ export default function AiAnswer({ result }) {
               ))}
             {result.sources_fr && typeof result.sources_fr === 'string' && (
               <p className="text-[11px] text-subtle mt-3 pt-2.5 border-t border-border">
-                Sources : {result.sources_fr}
+                {t('answer.sources', { sources: result.sources_fr })}
               </p>
             )}
           </div>

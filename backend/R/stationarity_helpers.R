@@ -36,20 +36,20 @@ stationarity_prepared <- function(sid) {
   if (is.null(sid) || !session_exists(sid)) {
     res$status <- 404
     return(list(err = list(error = TRUE,
-      message_fr = "Session introuvable ou expirée. Importez de nouveau vos données.")))
+      message_fr = tr_("stat_session_expired"))))
   }
   sp <- stationarity_prepared(sid)
   if (is.null(sp)) {
     res$status <- 400
     return(list(err = list(error = TRUE,
-      message_fr = "Aucune série préparée : terminez d'abord l'étape Préparation (le bouton « Terminer la préparation » fige la série qui sert de base ici).")))
+      message_fr = tr_("stat_no_prepared"))))
   }
   s <- NULL
   if (need_series) {
     s <- as.character(body$series %||% "")[1]
     if (!(s %in% names(sp$values))) {
       res$status <- 400
-      return(list(err = list(error = TRUE, message_fr = "Série invalide ou absente.")))
+      return(list(err = list(error = TRUE, message_fr = tr_("stat_invalid_series"))))
     }
   }
   list(sid = sid, sp = sp, series = s)
@@ -109,8 +109,8 @@ trend_fit <- function(sp, name, transform_applied = FALSE) {
   v <- fill_internal_na(sp_vector(sp, name))
   n <- length(v)
   s <- (seq_len(n) - 1) / max(1L, n - 1L)      # temps normalisé sur [0,1]
-  term_fr <- c("(Intercept)" = "constante", s1 = "t", s2 = "t²", s3 = "t³",
-               ls = "log(t)", s = "t")
+  term_fr <- c("(Intercept)" = tr_("stat_term_intercept"), s1 = "t", s2 = "t²", s3 = "t³",
+               ls = tr_("stat_term_logt"), s = "t")
 
   mk_coefs <- function(fit) {
     co <- summary(fit)$coefficients
@@ -121,7 +121,7 @@ trend_fit <- function(sp, name, transform_applied = FALSE) {
     })
   }
 
-  form_fr <- c("Linéaire", "Quadratique", "Cubique")
+  form_fr <- c(tr_("stat_form_linear"), tr_("stat_form_quadratic"), tr_("stat_form_cubic"))
   fits <- lapply(1:3, function(d) {
     df <- data.frame(v = v)
     for (p in seq_len(d)) df[[paste0("s", p)]] <- s^p
@@ -135,12 +135,8 @@ trend_fit <- function(sp, name, transform_applied = FALSE) {
 
   positive <- all(is.finite(v)) && all(v > 0)
   extra_available <- !isTRUE(transform_applied) && positive
-  excluded_fr <- if (isTRUE(transform_applied))
-    paste0("Formes exponentielle et logarithmique non proposées : une transformation ",
-           "stabilisatrice a été appliquée en Préparation, qui les ramène déjà à une droite.")
-  else if (!positive)
-    paste0("Formes exponentielle et logarithmique non proposées : elles exigent des valeurs ",
-           "strictement positives, or la série n'en a pas.")
+  excluded_fr <- if (isTRUE(transform_applied)) tr_("stat_excluded_transform")
+  else if (!positive) tr_("stat_excluded_positive")
   else NULL
 
   if (extra_available) {
@@ -154,11 +150,11 @@ trend_fit <- function(sp, name, transform_applied = FALSE) {
     ss_res <- sum((v - fitted_e)^2); ss_tot <- sum((v - mean(v))^2)
     adj_r2_e <- 1 - (ss_res / (n - 2)) / (ss_tot / (n - 1))
     fits[[length(fits) + 1L]] <- list(
-      degree = 4L, form = "exponential", form_fr = "Exponentielle",
+      degree = 4L, form = "exponential", form_fr = tr_("stat_form_exponential"),
       coefs = mk_coefs(fit_e), adj_r2 = adj_r2_e,
       aic = -2 * ll_e + 2 * k_e, bic = -2 * ll_e + log(n) * k_e,
       fitted = fitted_e,
-      note_fr = "Ajustée sur log(v) ; AIC ramené à l'échelle d'origine pour rester comparable.")
+      note_fr = tr_("stat_exp_note"))
 
     # --- Logarithmique : v = a + b·log(t), sur le temps BRUT t = 1..n. La réponse
     #     reste v : AIC directement comparable, aucune correction nécessaire.
@@ -175,7 +171,7 @@ trend_fit <- function(sp, name, transform_applied = FALSE) {
     df_l <- data.frame(v = v, ls = log(seq_len(n)))
     fit_l <- stats::lm(v ~ ls, data = df_l)
     fits[[length(fits) + 1L]] <- list(
-      degree = 5L, form = "logarithmic", form_fr = "Logarithmique",
+      degree = 5L, form = "logarithmic", form_fr = tr_("stat_form_logarithmic"),
       coefs = mk_coefs(fit_l), adj_r2 = summary(fit_l)$adj.r.squared,
       aic = stats::AIC(fit_l), bic = stats::BIC(fit_l),
       fitted = as.numeric(stats::predict(fit_l)))
@@ -298,9 +294,7 @@ hegy_diagnose <- function(x_ts, period) {
   list(available = FALSE, method = "ocsb_fallback",
        ocsb_D = if (is.finite(D)) as.integer(D) else NA_integer_,
        seasonal_unit_root = is.finite(D) && D >= 1,
-       note_fr = paste0("Le test HEGY (paquet uroot) n'a pas pu être exécuté ; ",
-         "repli sur le test OCSB via forecast::nsdiffs, qui tranche la même ",
-         "question (racine unitaire saisonnière) par une autre voie."))
+       note_fr = tr_("stat_hegy_fallback_note"))
 }
 
 #' Suggestion de différenciation saisonnière D (forecast::nsdiffs, mesure de
@@ -398,9 +392,9 @@ sequential_adf <- function(sp, name, lags = NULL, criterion = "AIC") {
 
   m3 <- urca::ur.df(v, type = "trend", lags = lags, selectlags = criterion)
   tau3 <- .urdf_stat(m3, "tau3")
-  n_tau3 <- .adf_node("m3_tau3", "Modèle 3 (constante + tendance) : racine unitaire",
-    "La série a une racine unitaire (γ = 0).",
-    "La série est stationnaire autour d'une tendance déterministe.",
+  n_tau3 <- .adf_node("m3_tau3", tr_("stat_adf_m3_name"),
+    tr_("stat_adf_ur_h0"),
+    tr_("stat_adf_m3_h1"),
     tau3, f_type = FALSE)
   nodes[[length(nodes) + 1L]] <- n_tau3
 
@@ -411,12 +405,12 @@ sequential_adf <- function(sp, name, lags = NULL, criterion = "AIC") {
     trend_p <- if (!is.null(co) && "tt" %in% rownames(co)) unname(co["tt", 4]) else NA_real_
     if (is.finite(trend_p) && trend_p < 0.05) {
       concl <- "TS"
-      method_fr <- "retirer la tendance déterministe estimée (détrendage par MCO)."
-      note_fr <- sprintf("Racine unitaire rejetée dans le modèle 3 ; la tendance est significative (p = %s) : série TS (stationnaire autour d'une tendance).", fmt_p_fr(trend_p))
+      method_fr <- tr_("stat_adf_m3_method_detrend")
+      note_fr <- tr_("stat_adf_m3_note_ts", fmt_p_fr(trend_p))
     } else {
       concl <- "stationnaire"
-      method_fr <- "aucune transformation : la série est déjà stationnaire (tout au plus la centrer)."
-      note_fr <- sprintf("Racine unitaire rejetée dès le modèle 3, tendance non significative (p = %s) : série stationnaire de niveau.", fmt_p_fr(trend_p))
+      method_fr <- tr_("stat_adf_m3_method_none")
+      note_fr <- tr_("stat_adf_m3_note_stat", fmt_p_fr(trend_p))
     }
     return(list(nodes = nodes, conclusion = concl, method_fr = method_fr,
                 note_fr = note_fr, lags = lags, criterion = criterion, adf_rejects = TRUE))
@@ -424,16 +418,16 @@ sequential_adf <- function(sp, name, lags = NULL, criterion = "AIC") {
 
   # Racine unitaire non rejetée : la tendance est-elle présente ? (φ3, valeurs DF)
   phi3 <- .urdf_stat(m3, "phi3")
-  n_phi3 <- .adf_node("m3_phi3", "Modèle 3 : présence d'une tendance sous racine unitaire (φ₃)",
-    "Ni tendance ni dérive au-delà de la racine unitaire (γ = a₂ = 0).",
-    "Une tendance déterministe est présente.",
+  n_phi3 <- .adf_node("m3_phi3", tr_("stat_adf_phi3_name"),
+    tr_("stat_adf_phi3_h0"),
+    tr_("stat_adf_phi3_h1"),
     phi3, f_type = TRUE)
   nodes[[length(nodes) + 1L]] <- n_phi3
 
   if (isTRUE(n_phi3$reject)) {
     concl <- "DS"
-    method_fr <- "différencier la série (racine unitaire avec tendance ; une différence ordinaire retire les deux)."
-    note_fr <- "Racine unitaire non rejetée et tendance présente (φ₃ significatif) : série DS avec tendance."
+    method_fr <- tr_("stat_adf_phi3_method")
+    note_fr <- tr_("stat_adf_phi3_note")
     return(list(nodes = nodes, conclusion = concl, method_fr = method_fr,
                 note_fr = note_fr, lags = lags, criterion = criterion, adf_rejects = FALSE))
   }
@@ -441,32 +435,32 @@ sequential_adf <- function(sp, name, lags = NULL, criterion = "AIC") {
   # Descente au modèle 2 (constante seule).
   m2 <- urca::ur.df(v, type = "drift", lags = lags, selectlags = criterion)
   tau2 <- .urdf_stat(m2, "tau2")
-  n_tau2 <- .adf_node("m2_tau2", "Modèle 2 (constante) : racine unitaire",
-    "La série a une racine unitaire (γ = 0).",
-    "La série est stationnaire autour d'une moyenne non nulle.",
+  n_tau2 <- .adf_node("m2_tau2", tr_("stat_adf_m2_name"),
+    tr_("stat_adf_ur_h0"),
+    tr_("stat_adf_m2_h1"),
     tau2, f_type = FALSE)
   nodes[[length(nodes) + 1L]] <- n_tau2
 
   if (isTRUE(n_tau2$reject)) {
     concl <- "stationnaire"
-    method_fr <- "aucune différenciation : la série est stationnaire autour d'une moyenne (la centrer suffit)."
-    note_fr <- "Racine unitaire rejetée dans le modèle 2 : série stationnaire de niveau."
+    method_fr <- tr_("stat_adf_m2_method")
+    note_fr <- tr_("stat_adf_m2_note")
     return(list(nodes = nodes, conclusion = concl, method_fr = method_fr,
                 note_fr = note_fr, lags = lags, criterion = criterion, adf_rejects = TRUE))
   }
 
   # La dérive (constante) est-elle présente sous racine unitaire ? (φ1, valeurs DF)
   phi1 <- .urdf_stat(m2, "phi1")
-  n_phi1 <- .adf_node("m2_phi1", "Modèle 2 : présence d'une dérive sous racine unitaire (φ₁)",
-    "Pas de dérive au-delà de la racine unitaire (a₀ = γ = 0).",
-    "Une dérive (constante) est présente.",
+  n_phi1 <- .adf_node("m2_phi1", tr_("stat_adf_phi1_name"),
+    tr_("stat_adf_phi1_h0"),
+    tr_("stat_adf_phi1_h1"),
     phi1, f_type = TRUE)
   nodes[[length(nodes) + 1L]] <- n_phi1
 
   if (isTRUE(n_phi1$reject)) {
     concl <- "DS"
-    method_fr <- "différencier la série (marche aléatoire avec dérive)."
-    note_fr <- "Racine unitaire non rejetée mais dérive présente (φ₁ significatif) : série DS avec dérive."
+    method_fr <- tr_("stat_adf_phi1_method")
+    note_fr <- tr_("stat_adf_phi1_note")
     return(list(nodes = nodes, conclusion = concl, method_fr = method_fr,
                 note_fr = note_fr, lags = lags, criterion = criterion, adf_rejects = FALSE))
   }
@@ -474,20 +468,20 @@ sequential_adf <- function(sp, name, lags = NULL, criterion = "AIC") {
   # Modèle 1 (ni constante ni tendance).
   m1 <- urca::ur.df(v, type = "none", lags = lags, selectlags = criterion)
   tau1 <- .urdf_stat(m1, "tau1")
-  n_tau1 <- .adf_node("m1_tau1", "Modèle 1 (sans constante ni tendance) : racine unitaire",
-    "La série a une racine unitaire (γ = 0).",
-    "La série est stationnaire de moyenne nulle.",
+  n_tau1 <- .adf_node("m1_tau1", tr_("stat_adf_m1_name"),
+    tr_("stat_adf_ur_h0"),
+    tr_("stat_adf_m1_h1"),
     tau1, f_type = FALSE)
   nodes[[length(nodes) + 1L]] <- n_tau1
 
   if (isTRUE(n_tau1$reject)) {
     concl <- "stationnaire"
-    method_fr <- "aucune différenciation : la série est stationnaire de moyenne nulle."
-    note_fr <- "Racine unitaire rejetée dans le modèle 1 : série stationnaire (moyenne nulle)."
+    method_fr <- tr_("stat_adf_m1_method_none")
+    note_fr <- tr_("stat_adf_m1_note_stat")
   } else {
     concl <- "DS"
-    method_fr <- "différencier la série (marche aléatoire pure, sans dérive)."
-    note_fr <- "Racine unitaire non rejetée jusqu'au modèle 1 : série DS (marche aléatoire pure)."
+    method_fr <- tr_("stat_adf_m1_method_diff")
+    note_fr <- tr_("stat_adf_m1_note_ds")
   }
   list(nodes = nodes, conclusion = concl, method_fr = method_fr,
        note_fr = note_fr, lags = lags, criterion = criterion, adf_rejects = isTRUE(n_tau1$reject))
@@ -732,9 +726,9 @@ stationarize_plot_df <- function(sp, sid, series) {
   if (is.null(stat) || is.null(stat$values)) return(NULL)
   rbind(
     data.frame(date = sp$dates, value = sp_vector(sp, series),
-               panel = "Avant (préparée)", stringsAsFactors = FALSE),
+               panel = tr_("stat_panel_before"), stringsAsFactors = FALSE),
     data.frame(date = stat$dates, value = as.numeric(stat$values),
-               panel = "Après (stationnarisée)", stringsAsFactors = FALSE))
+               panel = tr_("stat_panel_after"), stringsAsFactors = FALSE))
 }
 
 # ==============================================================================
@@ -846,23 +840,10 @@ final_tests <- function(x, criterion = "AIC") {
   kind <- if (confirmed_level) "niveau" else if (confirmed_trend) "tendance" else NA_character_
 
   contradiction_fr <- if (!isTRUE(contradictory)) NA_character_
-    else if (contra_ur_vs_kpss) paste(
-      "Un test au moins rejette la racine unitaire, mais les deux KPSS rejettent la",
-      "stationnarité, de niveau comme autour d'une tendance. Aucune des deux formes",
-      "de stationnarité ne tient : il reste vraisemblablement une rupture non traitée,",
-      "ou un retard mal choisi.")
-    else paste(
-      "Aucun test ne rejette la racine unitaire, alors que le KPSS ne rejette pas la",
-      "stationnarité. C'est la situation classique de faible puissance : sur un",
-      "échantillon court, ni l'un ni l'autre ne tranche. Allonger l'échantillon, ou",
-      "décider explicitement de ce que vous retenez.")
+    else if (contra_ur_vs_kpss) tr_("stat_contra_ur_vs_kpss")
+    else tr_("stat_contra_kpss_vs_ur")
 
-  rule_fr <- paste(
-    "Règle appliquée : chaque test de racine unitaire est lu contre le KPSS qui teste",
-    "la même forme déterministe. Stationnaire DE NIVEAU si ADF et Phillips-Perron avec",
-    "constante rejettent la racine unitaire et que le KPSS de niveau ne rejette pas ;",
-    "stationnaire AUTOUR D'UNE TENDANCE si, avec constante et tendance, ils rejettent",
-    "tandis que le KPSS de niveau rejette et que le KPSS de tendance, lui, ne rejette pas.")
+  rule_fr <- tr_("stat_rule")
 
   # `good_when_reject` dit à l'interface le SENS de chaque test : rejeter est un bon
   # signe pour ADF et PP (H0 = racine unitaire), un mauvais pour les KPSS
@@ -872,14 +853,16 @@ final_tests <- function(x, criterion = "AIC") {
     stat = z$stat, cv5 = z$cv5, reject = z$reject,
     good_when_reject = good, spec = spec, h0_fr = h0, h1_fr = h1)
 
-  ur_h0 <- "Racine unitaire (non stationnaire)."
+  ur_h0 <- tr_("stat_ur_h0")
+  h1_mean <- tr_("stat_h1_mean"); h1_trend <- tr_("stat_h1_trend")
+  kpss_h1 <- tr_("stat_kpss_h1")
   list(
-    adf       = row(a_mu,  TRUE,  "niveau",   ur_h0, "Stationnaire autour d'une moyenne."),
-    pp        = row(p_mu,  TRUE,  "niveau",   ur_h0, "Stationnaire autour d'une moyenne."),
-    kpss_mu   = row(km,    FALSE, "niveau",   "Stationnaire de niveau.", "Non stationnaire."),
-    adf_trend = row(a_tau, TRUE,  "tendance", ur_h0, "Stationnaire autour d'une tendance."),
-    pp_trend  = row(p_tau, TRUE,  "tendance", ur_h0, "Stationnaire autour d'une tendance."),
-    kpss_tau  = row(kt,    FALSE, "tendance", "Stationnaire autour d'une tendance.", "Non stationnaire."),
+    adf       = row(a_mu,  TRUE,  "niveau",   ur_h0, h1_mean),
+    pp        = row(p_mu,  TRUE,  "niveau",   ur_h0, h1_mean),
+    kpss_mu   = row(km,    FALSE, "niveau",   tr_("stat_kpss_h0_level"), kpss_h1),
+    adf_trend = row(a_tau, TRUE,  "tendance", ur_h0, h1_trend),
+    pp_trend  = row(p_tau, TRUE,  "tendance", ur_h0, h1_trend),
+    kpss_tau  = row(kt,    FALSE, "tendance", tr_("stat_kpss_h0_trend"), kpss_h1),
     verdict = verdict, confirmed = confirmed, contradictory = contradictory,
     contradiction_fr = contradiction_fr,
     stationarity_kind = kind, rule_fr = rule_fr, lags = lags, n = n)
@@ -899,16 +882,33 @@ STAT_VERDICTS_OK <- c("stationnaire", "stationnaire_tendance", "assumé stationn
 #' Libellé français d'un verdict. L'ENUM ne doit jamais atteindre l'utilisateur :
 #' « a_revoir », tiret bas compris, se lisait tel quel dans les messages.
 #' Miroir de `VERDICT_FR` côté frontend (src/lib/verdicts.js).
-STAT_VERDICT_FR <- c(
-  stationnaire            = "stationnaire",
-  stationnaire_tendance   = "stationnaire autour d'une tendance",
-  `assumé stationnaire`   = "assumée stationnaire",
-  a_revoir                = "à revoir",
-  non_stationnaire        = "encore non stationnaire")
+STAT_VERDICT_KEY <- c(
+  stationnaire            = "stat_verdict_stationnaire",
+  stationnaire_tendance   = "stat_verdict_stationnaire_tendance",
+  `assumé stationnaire`   = "stat_verdict_assume",
+  a_revoir                = "stat_verdict_a_revoir",
+  non_stationnaire        = "stat_verdict_non_stationnaire")
+
+#' Libellé affiché d'un verdict de RUPTURE (« confirmée » / « écartée ») et
+#' d'une NATURE saisonnière. Les valeurs stockées restent les enums français.
+stat_break_verdict_fr <- function(v) {
+  switch(as.character(v),
+         `confirmée` = tr_("stat_break_confirmee"),
+         `écartée`   = tr_("stat_break_ecartee"),
+         as.character(v))
+}
+
+stat_nature_fr <- function(v) {
+  switch(as.character(v),
+         `déterministe` = tr_("stat_nature_deterministe"),
+         `stochastique` = tr_("stat_nature_stochastique"),
+         as.character(v))
+}
 
 stat_verdict_fr <- function(v) {
-  if (is.null(v) || length(v) != 1L || is.na(v)) return("non posé")
-  unname(STAT_VERDICT_FR[as.character(v)]) %||% as.character(v)
+  if (is.null(v) || length(v) != 1L || is.na(v)) return(tr_("stat_verdict_none"))
+  key <- unname(STAT_VERDICT_KEY[as.character(v)])
+  if (is.na(key) || is.null(key)) as.character(v) else tr_(key)
 }
 
 #' La série porte-t-elle un verdict qui autorise la suite ?
@@ -971,21 +971,21 @@ acf_pacf_identification <- function(x, period = 1L, lag_max = NULL) {
   readings <- character(0)
   if (p_cut == 0 && q_cut == 0) {
     p <- 0L; q <- 0L
-    readings <- c(readings, "Ni l'ACF ni la PACF ne montrent de structure marquée : un bruit blanc (ARMA(0,0)) est plausible, à confirmer à la modélisation.")
+    readings <- c(readings, tr_("stat_reading_white_noise"))
   } else if (q_cut == 0 || (p_cut > 0 && p_cut < q_cut)) {
     p <- min(p_cut, 3L); q <- 0L
-    readings <- c(readings, sprintf("La PACF se coupe après le retard %d alors que l'ACF décroît progressivement : lecture compatible avec un AR(%d). Un MA d'ordre supérieur produit parfois le même dessin : la comparaison des critères d'information, à la modélisation, tranchera.", p, p))
+    readings <- c(readings, tr_("stat_reading_ar", p, p))
   } else if (p_cut == 0 || q_cut < p_cut) {
     p <- 0L; q <- min(q_cut, 3L)
-    readings <- c(readings, sprintf("L'ACF se coupe après le retard %d alors que la PACF décroît progressivement : lecture compatible avec un MA(%d). À confirmer par les critères d'information à la modélisation.", q, q))
+    readings <- c(readings, tr_("stat_reading_ma", q, q))
   } else {
     p <- min(p_cut, 3L); q <- min(q_cut, 3L)
-    readings <- c(readings, sprintf("ACF et PACF décroissent toutes deux sans coupure franche : un modèle ARMA mixte (p≈%d, q≈%d) est probable. C'est le cas où la lecture graphique est la moins sûre : ne retenez ces ordres que comme point de départ.", p, q))
+    readings <- c(readings, tr_("stat_reading_arma", p, q))
   }
 
   if (period >= 2L && lag_max >= period) {
     if (is.finite(ac[period]) && abs(ac[period]) > ci)
-      readings <- c(readings, sprintf("Un pic subsiste au retard saisonnier %d : une composante saisonnière (P/Q) pourra être ajoutée au modèle.", period))
+      readings <- c(readings, tr_("stat_reading_seasonal_spike", period))
   }
 
   list(p = as.integer(p), q = as.integer(q), ci = ci, lag_max = as.integer(lag_max),
@@ -1026,9 +1026,14 @@ confirmed_break_indicators <- function(sid, sp, series) {
   out
 }
 
-STAT_VOLET_FR <- c(trend = "Forme de tendance", seasonality = "Nature saisonnière",
-                   unitroot = "Racine unitaire", transform = "Mise en stationnarité",
-                   validation = "Validation")
+# Codes de volet figés ; le libellé se relit dans la langue de la requête.
+STAT_VOLET_CODES <- c("trend", "seasonality", "unitroot", "transform", "validation")
+
+stat_volet_label <- function(volet) {
+  v <- as.character(volet)
+  vapply(v, function(x) if (x %in% STAT_VOLET_CODES) tr_(paste0("stat_volet_", x)) else x,
+         character(1), USE.NAMES = FALSE)
+}
 
 #' État de résolution des volets ①→⑤ par série active, pour les pastilles du
 #' sous-parcours et l'activation de « Continuer ». Le volet ⑥ n'est pas exigé ici.
@@ -1053,13 +1058,12 @@ stationarity_resolution <- function(sid, sp) {
     # sans indication de sortie.
     ready <- stat_is_stationary(row)
     action_fr <- if (ready) NA_character_
-      else if (is.null(row$verdict))
-        "lancer la validation croisée au volet ⑤"
-      else
-        paste0("le verdict est « ", row$verdict, " » : ajustez la mise en stationnarité ",
-               "au volet ④ puis revalidez, ou assumez explicitement la stationnarité")
+      else if (is.null(row$verdict)) tr_("stat_action_run_validation")
+      # L'ENUM brut (« a_revoir », tiret bas compris) atteignait l'utilisateur :
+      # on affiche son LIBELLÉ, la valeur stockée ne change pas.
+      else tr_("stat_action_adjust", stat_verdict_fr(row$verdict))
     list(series = s, label = sp_label(sp, s), resolved = all(res),
-         unresolved_fr = unname(STAT_VOLET_FR[unresolved]), detail = as.list(res),
+         unresolved_fr = stat_volet_label(unresolved), detail = as.list(res),
          verdict = row$verdict %||% NA_character_,
          ready_to_finish = ready, finish_action_fr = action_fr,
          seasonality_required = seas_exists)

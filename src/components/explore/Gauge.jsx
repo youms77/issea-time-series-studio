@@ -7,6 +7,7 @@
    Tout par tokens CSS (clair/sombre sans effort).
    ========================================================================== */
 
+import { useTranslation } from 'react-i18next'
 import { cn } from '../shared/ui.jsx'
 
 export function Gauge01({ label, value, hint }) {
@@ -32,18 +33,18 @@ const LAM_MIN = -1
 const LAM_MAX = 2
 const pct = (x) => ((Math.max(LAM_MIN, Math.min(LAM_MAX, x)) - LAM_MIN) / (LAM_MAX - LAM_MIN)) * 100
 
-const MARKS = [
-  { at: 0, label: '0 · log' },
-  { at: 0.5, label: '0,5 · √' },
-  { at: 1, label: '1 · aucune' },
-]
-
 export function LambdaGauge({ lambda }) {
+  const { t } = useTranslation('explore')
+  const MARKS = [
+    { at: 0, label: t('gauge.mark0') },
+    { at: 0.5, label: t('gauge.mark05') },
+    { at: 1, label: t('gauge.mark1') },
+  ]
   const has = typeof lambda === 'number' && isFinite(lambda)
   return (
     <div>
       <div className="flex items-baseline justify-between mb-1.5">
-        <span className="text-[12px] text-muted">λ de Box-Cox (Guerrero)</span>
+        <span className="text-[12px] text-muted">{t('gauge.lambdaLabel')}</span>
         <span className="font-mono tabular-nums text-[15px] font-semibold text-fg">
           {has ? lambda.toFixed(2) : '—'}
         </span>

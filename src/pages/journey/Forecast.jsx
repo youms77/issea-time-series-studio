@@ -14,6 +14,7 @@
    ========================================================================== */
 
 import { useCallback, useEffect, useMemo, useState } from 'react'
+import { useTranslation } from 'react-i18next'
 import { useNavigate } from 'react-router-dom'
 import { ArrowRight } from 'lucide-react'
 import PageShell from '../../components/shell/PageShell.jsx'
@@ -33,6 +34,7 @@ import LeaderboardSection from '../../components/forecast/LeaderboardSection.jsx
 import FutureSection from '../../components/forecast/FutureSection.jsx'
 
 export default function Forecast() {
+  const { t } = useTranslation('forecast')
   const { sid, requestGoTo, refresh } = useJourney()
   const navigate = useNavigate()
   const { theme } = useTheme()
@@ -78,7 +80,7 @@ export default function Forecast() {
         setModels(m)
         setSelected(m.map((x) => x.run_id))
       })
-      .catch((e) => { if (!cancel) setLoadError(e?.message || 'Chargement impossible.') })
+      .catch((e) => { if (!cancel) setLoadError(e?.message || t('page.loadErrorFallback')) })
     return () => { cancel = true }
   }, [sid])
 
@@ -154,7 +156,7 @@ export default function Forecast() {
       if (c) { setCtx(c); setModels(asArray(c.models)) }
       refresh()
     } catch (e) {
-      setEvalError(e?.message || "L'évaluation a échoué.")
+      setEvalError(e?.message || t('page.evalErrorFallback'))
     } finally {
       setEvaluating(false)
     }
@@ -168,7 +170,7 @@ export default function Forecast() {
       })
       setFuture(r)
     } catch (e) {
-      setFutureError(e?.message || 'La prévision a échoué.')
+      setFutureError(e?.message || t('page.futureErrorFallback'))
     } finally {
       setFutureLoading(false)
     }
@@ -178,11 +180,15 @@ export default function Forecast() {
     <PageShell
       title={step.label}
       question={step.question}
-      eyebrow={`Étape ${step.num} / 9`}
+      eyebrow={t('common:step.ofNine', { num: step.num })}
       description={
         ctx
-          ? `${ctx.meta.dataset_name} · ${ctx.meta.n_series} série(s) · ${ctx.meta.frequency_fr || ctx.meta.frequency}. La comparaison honnête se fait sur le jeu de test réservé à l'importation, à l'échelle d'origine.`
-          : 'Puis-je faire confiance à ces modèles, et que va-t-il probablement se passer ?'
+          ? t('page.description', {
+              dataset: ctx.meta.dataset_name,
+              count: ctx.meta.n_series,
+              freq: ctx.meta.frequency_fr || ctx.meta.frequency,
+            })
+          : t('page.defaultQuestion')
       }
     >
       {children}
@@ -191,28 +197,25 @@ export default function Forecast() {
 
   if (loadError === 'empty') {
     return header(
-      <Alert tone="info" title="Rien à prévoir pour l'instant">
-        Importez d'abord un jeu de données pour démarrer le parcours.
-      </Alert>,
+      <Alert tone="info" title={t('page.emptyTitle')}>{t('page.emptyBody')}</Alert>,
     )
   }
   if (loadError === 'nomodel') {
     return header(
-      <Alert tone="info" title="Estimez d'abord au moins un modèle">
-        Cette étape compare des modèles déjà estimés : passez par la Modélisation économétrique (étape 5) et,
-        si vous le souhaitez, par le Machine Learning (étape 6).
+      <Alert tone="info" title={t('page.noModelTitle')}>
+        {t('page.noModelBody')}
         <div className="mt-3 flex flex-wrap gap-2">
           <Button icon={ArrowRight} iconRight variant="secondary" size="sm" onClick={() => navigate('/econometrics')}>
-            Aller à la modélisation économétrique
+            {t('page.goToEconometrics')}
           </Button>
           <Button variant="ghost" size="sm" onClick={() => navigate('/ml')}>
-            Aller au Machine Learning
+            {t('page.goToMl')}
           </Button>
         </div>
       </Alert>,
     )
   }
-  if (loadError) return header(<Alert tone="danger" title="Chargement impossible">{loadError}</Alert>)
+  if (loadError) return header(<Alert tone="danger" title={t('page.loadErrorTitle')}>{loadError}</Alert>)
   if (!ctx) return header(<Skeleton className="w-full rounded-token-md" height={360} />)
 
   /* Candidats à la prévision du futur : les modèles évalués (figés) si une
@@ -272,15 +275,15 @@ export default function Forecast() {
       </div>
 
       <div className="mt-6 flex flex-wrap items-center justify-between gap-3 border-t border-border pt-5">
-        <ArrowLink onClick={() => requestGoTo('ml')}>Revenir au Machine Learning</ArrowLink>
+        <ArrowLink onClick={() => requestGoTo('ml')}>{t('page.backToMl')}</ArrowLink>
         <div className="flex flex-wrap gap-2">
           {hasMultivariate && (
             <Button variant="secondary" icon={ArrowRight} iconRight onClick={() => requestGoTo('dynamics')}>
-              Analyse dynamique
+              {t('page.goToDynamics')}
             </Button>
           )}
           <Button icon={ArrowRight} iconRight onClick={() => requestGoTo('report')}>
-            Générer le rapport
+            {t('page.goToReport')}
           </Button>
         </div>
       </div>
@@ -292,9 +295,7 @@ export default function Forecast() {
           models={models}
           layout="horizontal"
           footerNote={
-            evaluation
-              ? "Les modèles évalués sont figés. Vous pouvez estimer de NOUVEAUX modèles aux étapes 5 et 6 : ils devront être évalués séparément, et le rapport le tracera."
-              : "Cochez ci-dessus les modèles à confronter au jeu de test réservé. L'évaluation est irréversible."
+            evaluation ? t('page.runsFooterEvaluated') : t('page.runsFooterPending')
           }
         />
       </div>

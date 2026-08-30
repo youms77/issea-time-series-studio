@@ -41,23 +41,25 @@
 .RP_ENGINE_CACHE <- new.env(parent = emptyenv())
 
 report_pdf_engine <- function() {
-  if (!is.null(.RP_ENGINE_CACHE$val)) return(.RP_ENGINE_CACHE$val)
+  if (!is.null(.RP_ENGINE_CACHE$val)) {
+    v <- .RP_ENGINE_CACHE$val
+    return(c(v, list(reason_fr = if (isTRUE(v$available)) NA_character_ else tr_("rp_pdf_no_engine"))))
+  }
   found <- NULL
   for (p in .rp_candidates()) {
     if (nzchar(p) && file.exists(p)) { found <- p; break }
   }
+  # Le CACHE ne porte que le fait matériel (moteur trouvé ou non) : y stocker
+  # `reason_fr` figerait dans tout le processus la langue de la première requête
+  # qui a sondé le disque. La phrase est donc reconstruite à chaque appel.
   val <- if (is.null(found)) {
-    list(available = FALSE, path = NA_character_, name_fr = NA_character_,
-         reason_fr = paste("Le format PDF nécessite Microsoft Edge ou Google Chrome,",
-                           "qui n'a pas été trouvé sur ce poste. Les formats HTML et Word",
-                           "restent disponibles et contiennent exactement le même rapport."))
+    list(available = FALSE, path = NA_character_, name_fr = NA_character_)
   } else {
     list(available = TRUE, path = found,
-         name_fr = if (grepl("msedge", found, fixed = TRUE)) "Microsoft Edge" else "Google Chrome",
-         reason_fr = NA_character_)
+         name_fr = if (grepl("msedge", found, fixed = TRUE)) "Microsoft Edge" else "Google Chrome")
   }
   .RP_ENGINE_CACHE$val <- val
-  val
+  c(val, list(reason_fr = if (val$available) NA_character_ else tr_("rp_pdf_no_engine")))
 }
 
 #' Imprime un document HTML en PDF.
@@ -91,6 +93,13 @@ report_render_pdf <- function(html, out_path) {
   args <- c(
     "--headless=new",
     "--disable-gpu",
+    # Dans un conteneur Linux, le bac à sable de Chrome réclame des espaces de
+    # noms utilisateur que l'hôte n'accorde pas toujours : sans --no-sandbox, le
+    # navigateur refuse de démarrer et l'export PDF échoue sans rien expliquer.
+    # /dev/shm y est par ailleurs plafonné à 64 Mo, trop peu pour composer un
+    # rapport illustré. Les deux drapeaux ne sont posés que hors Windows, où le
+    # poste de travail n'en a nul besoin.
+    if (.Platform$OS.type != "windows") c("--no-sandbox", "--disable-dev-shm-usage"),
     "--no-first-run",
     "--no-default-browser-check",
     "--disable-extensions",
@@ -109,9 +118,8 @@ report_render_pdf <- function(html, out_path) {
 
   ok <- file.exists(out_path) && file.info(out_path)$size > 0
   if (!ok) {
-    return(list(ok = FALSE, path = NA_character_, message_fr = sprintf(
-      "L'impression du PDF par %s a échoué (code %s). Le rapport reste disponible aux formats HTML et Word.",
-      eng$name_fr, as.character(status))))
+    return(list(ok = FALSE, path = NA_character_,
+                message_fr = tr_("rp_pdf_failed", eng$name_fr, as.character(status))))
   }
   list(ok = TRUE, path = out_path, message_fr = NA_character_)
 }

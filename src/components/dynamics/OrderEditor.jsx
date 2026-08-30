@@ -12,10 +12,12 @@
    ========================================================================== */
 
 import { useState } from 'react'
+import { useTranslation } from 'react-i18next'
 import { GripVertical, ChevronUp, ChevronDown, RotateCcw } from 'lucide-react'
 import { Button, cn } from '../shared/ui.jsx'
 
 export default function OrderEditor({ order = [], labels = {}, defaultOrder = [], onChange, disabled = false }) {
+  const { t } = useTranslation('dynamics')
   const [dragIdx, setDragIdx] = useState(null)
   const [overIdx, setOverIdx] = useState(null)
 
@@ -33,13 +35,11 @@ export default function OrderEditor({ order = [], labels = {}, defaultOrder = []
   return (
     <div className="space-y-2">
       <div className="flex items-center justify-between gap-2">
-        <p className="text-[12px] text-muted leading-snug">
-          Du plus « exogène » (en haut) au plus « endogène » (en bas), au sens contemporain.
-        </p>
+        <p className="text-[12px] text-muted leading-snug">{t('order.explain')}</p>
         {!isDefault && (
           <Button variant="ghost" size="sm" icon={RotateCcw} disabled={disabled}
                   onClick={() => onChange([...defaultOrder])}>
-            Ordre d’estimation
+            {t('order.reset')}
           </Button>
         )}
       </div>
@@ -73,7 +73,7 @@ export default function OrderEditor({ order = [], labels = {}, defaultOrder = []
             <span className="flex gap-0.5 shrink-0">
               <button
                 type="button" disabled={disabled || i === 0} onClick={() => move(i, i - 1)}
-                aria-label={`Monter ${labels[s] || s}`}
+                aria-label={t('order.moveUp', { name: labels[s] || s })}
                 className={cn('p-1 rounded-token text-subtle hover:text-fg hover:bg-surface-2',
                               'disabled:opacity-30 disabled:hover:bg-transparent',
                               'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ring)]')}
@@ -82,7 +82,7 @@ export default function OrderEditor({ order = [], labels = {}, defaultOrder = []
               </button>
               <button
                 type="button" disabled={disabled || i === order.length - 1} onClick={() => move(i, i + 1)}
-                aria-label={`Descendre ${labels[s] || s}`}
+                aria-label={t('order.moveDown', { name: labels[s] || s })}
                 className={cn('p-1 rounded-token text-subtle hover:text-fg hover:bg-surface-2',
                               'disabled:opacity-30 disabled:hover:bg-transparent',
                               'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ring)]')}
@@ -97,11 +97,11 @@ export default function OrderEditor({ order = [], labels = {}, defaultOrder = []
       <dl className="text-[11.5px] text-subtle leading-snug space-y-0.5 pt-1">
         <div className="flex gap-1.5">
           <dt className="font-mono shrink-0">1.</dt>
-          <dd>{labels[order[0]] || order[0]} : supposée ne réagir dans la période à aucune autre.</dd>
+          <dd>{t('order.firstNote', { name: labels[order[0]] || order[0] })}</dd>
         </div>
         <div className="flex gap-1.5">
           <dt className="font-mono shrink-0">{order.length}.</dt>
-          <dd>{labels[order[order.length - 1]] || order[order.length - 1]} : supposée réagir à toutes les autres.</dd>
+          <dd>{t('order.lastNote', { name: labels[order[order.length - 1]] || order[order.length - 1] })}</dd>
         </div>
       </dl>
     </div>

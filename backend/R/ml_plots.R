@@ -61,7 +61,7 @@ plot_ml_errors_by_origin <- function(origin_dates, errors, mode = "light") {
   ggplot2::ggplot(df, ggplot2::aes(date, rmse)) +
     ggplot2::geom_line(colour = tk$fg_muted, linewidth = 0.5) +
     ggplot2::geom_point(colour = tk$accent, size = 1.6) +
-    ggplot2::labs(x = "Origine", y = "RMSE (fenêtre de l'origine)") +
+    ggplot2::labs(x = tr_("ml_axis_origin"), y = tr_("ml_axis_rmse_origin")) +
     theme_issea(mode)
 }
 
@@ -74,6 +74,6 @@ plot_ml_pred_vs_observed <- function(truth, pred, mode = "light") {
     ggplot2::geom_abline(slope = 1, intercept = 0, colour = tk$accent, linetype = "dashed", linewidth = 0.5) +
     ggplot2::geom_point(colour = tk$fg_muted, size = 1.6, alpha = 0.85) +
     ggplot2::coord_fixed(xlim = rng, ylim = rng) +
-    ggplot2::labs(x = "Observé (h = 1)", y = "Prédit (h = 1)") +
+    ggplot2::labs(x = tr_("ml_axis_observed_h1"), y = tr_("ml_axis_pred_h1")) +
     theme_issea(mode)
 }

@@ -1,0 +1,64 @@
+{
+  "eyebrow": "About",
+  "hero": {
+    "title": "A platform that explains the reasoning, not just the results.",
+    "bodyBefore": "ISSEA Time Series Studio lets you run a complete time series study, from importing data to the final report, without writing a line of code, while understanding every methodological decision. Its creed, inherited from time series econometrics:",
+    "quote": "“all models are wrong”",
+    "bodyAfter": ", and most of the information is gained in descriptive analysis, before any model."
+  },
+  "pillars": {
+    "journey": {
+      "title": "A journey, not modules",
+      "text": "Nine ordered steps, from import to report. Each step builds on the conclusions of the previous ones; going back properly invalidates what follows."
+    },
+    "memory": {
+      "title": "An analysis memory",
+      "text": "Anomalies, transformations, tests and decisions are logged. This memory recommends suitable models and feeds the final report."
+    },
+    "guardrails": {
+      "title": "Non-negotiable guardrails",
+      "text": "Test set reserved right at import, rolling-origin validation, breaks re-injected into the tests: comparisons stay honest."
+    },
+    "pedagogy": {
+      "title": "Active learning",
+      "text": "Explicit H0/H1 hypotheses, clear verdicts, optional Socratic questions: the software teaches the method, it doesn't replace it."
+    }
+  },
+  "author": {
+    "eyebrow": "The author",
+    "title": "Who built this platform",
+    "p1Before": "My name is ",
+    "name": "Joël Youmbi Billong",
+    "p1After": ", a statistician-economist engineering student at the Sub-Regional Institute of Statistics and Applied Economics (ISSEA), in Yaoundé.",
+    "photoAlt": "Portrait of Joël Youmbi Billong",
+    "cardName": "YOUMBI BILLONG Joël",
+    "cardRole": "Statistician-Economist Engineer",
+    "cardPromo": "Long cycle, 3rd intake",
+    "p2": "I designed and built ISSEA Time Series Studio as part of my training, with a simple conviction: a student doesn't learn time series econometrics by getting results, but by understanding why each test comes at that precise point in the process. That's why the platform refuses shortcuts, makes its assumptions explicit, and owns its limits rather than hiding them behind a number.",
+    "p3": "The project is open to feedback: the review form below and the contact details at the bottom of the page lead straight to me."
+  },
+  "reviewForm": {
+    "eyebrow": "Your feedback",
+    "title": "Help us improve",
+    "subtitle": "Your feedback guides the platform's next improvements.",
+    "ratingLabel": "Your rating",
+    "ratingGroupLabel": "Rating from 1 to 5 stars",
+    "star_one": "{{count}} star",
+    "star_other": "{{count}} stars",
+    "commentLabel": "Comment (optional)",
+    "commentPlaceholder": "What helped you, what could be improved…",
+    "submit": "Send my feedback",
+    "ratingRequired": "Select a rating (1 to 5 stars).",
+    "submitSuccess": "Thank you! Your feedback has been sent.",
+    "submitError": "Sending is not possible right now."
+  },
+  "reviewList": {
+    "eyebrow": "What people say",
+    "count_one": "{{count}} review",
+    "count_other": "{{count}} reviews",
+    "noReviewsYet": "No reviews yet",
+    "anonymous": "Anonymous",
+    "empty": "Be the first to leave a review. Recent feedback will show up here.",
+    "ratingOutOf5": "{{value}} out of 5"
+  }
+}

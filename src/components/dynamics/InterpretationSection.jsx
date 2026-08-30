@@ -9,6 +9,7 @@
    synthèse suit l'avancement réel de la page.
    ========================================================================== */
 
+import { useTranslation } from 'react-i18next'
 import { RefreshCw } from 'lucide-react'
 import { Card, CardBody, CardHeader, Button, Alert, Badge } from '../shared/ui.jsx'
 import StepSummary from '../shared/StepSummary.jsx'
@@ -16,6 +17,7 @@ import AiQuestionsCard from '../shared/AiQuestionsCard.jsx'
 import { asArray } from '../econometrics/util.js'
 
 export default function InterpretationSection({ scaffold, loading, error, onRefresh }) {
+  const { t } = useTranslation('dynamics')
   const sections = asArray(scaffold?.sections)
   const gaps = asArray(scaffold?.gaps_fr)
 
@@ -31,10 +33,10 @@ export default function InterpretationSection({ scaffold, loading, error, onRefr
     <div className="space-y-5">
       <Card>
         <CardHeader aside={scaffold?.model_fr && <Badge tone="neutral">{scaffold.model_fr}</Badge>}>
-          <span className="inline-flex items-center gap-2">Synthèse pour l’interprétation économique</span>
+          <span className="inline-flex items-center gap-2">{t('interpretation.title')}</span>
         </CardHeader>
         <CardBody className="space-y-4">
-          {error && <Alert tone="danger" title="Synthèse indisponible">{error}</Alert>}
+          {error && <Alert tone="danger" title={t('interpretation.errorTitle')}>{error}</Alert>}
 
           {scaffold?.representation_fr && (
             <p className="text-[12.5px] text-muted leading-relaxed">{scaffold.representation_fr}</p>
@@ -42,11 +44,11 @@ export default function InterpretationSection({ scaffold, loading, error, onRefr
 
           <div className="flex flex-wrap items-center gap-2">
             <Button variant="secondary" size="sm" icon={RefreshCw} loading={loading} onClick={onRefresh}>
-              Actualiser la synthèse
+              {t('interpretation.refresh')}
             </Button>
             {scaffold?.order_fr && (
               <span className="text-[11.5px] text-subtle">
-                Identification : <span className="font-mono">{scaffold.order_fr}</span>
+                {t('interpretation.identification')}<span className="font-mono">{scaffold.order_fr}</span>
               </span>
             )}
           </div>
@@ -68,7 +70,7 @@ export default function InterpretationSection({ scaffold, loading, error, onRefr
           )}
 
           {gaps.length > 0 && (
-            <Alert tone="info" title="Synthèse partielle">
+            <Alert tone="info" title={t('interpretation.partialTitle')}>
               {gaps.map((g, i) => <span key={i}>{g}</span>)}
             </Alert>
           )}
@@ -77,12 +79,12 @@ export default function InterpretationSection({ scaffold, loading, error, onRefr
 
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-5">
         <StepSummary
-          title="Résumé de l’analyse dynamique"
+          title={t('interpretation.summaryTitle')}
           findings={findings}
           rationale={
             sections.length > 0
-              ? "Ces constats ne reprennent que des résultats calculés dans cette étape. Les réponses aux impulsions et la décomposition de la variance reposent sur l'ordre d'identification affiché : si vos conclusions changent en le modifiant, elles tiennent à cette hypothèse et non aux données : le rapport doit le dire."
-              : "Parcourez les volets ① à ④ : la synthèse se remplira des résultats effectivement obtenus, et signalera ce qui manque."
+              ? t('interpretation.rationaleFilled')
+              : t('interpretation.rationaleEmpty')
           }
         />
         <AiQuestionsCard step="dynamics" />

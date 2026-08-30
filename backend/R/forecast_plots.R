@@ -27,7 +27,10 @@
 plot_test_comparison <- function(hist_df, obs_test_df, forecasts_df, best_ribbon = NULL,
                                   test_start = NULL, mode = "light") {
   tk <- issea_tokens(mode)
-  OBS_LABEL <- "Observé (test)"
+  # Résolu ICI, à chaque tracé : la légende suit la langue de la requête, et
+  # comme la valeur sert aussi de clé (setdiff, breaks, palette nommée), une
+  # seule variable locale garantit que les deux usages restent cohérents.
+  OBS_LABEL <- tr_("fc_plot_observed_test")
   models <- unique(as.character(forecasts_df$model))
   models <- setdiff(models, OBS_LABEL)
   # Rouge assourdi : `danger` mêlé au fond, donc plus clair en thème clair et plus
@@ -106,6 +109,6 @@ plot_volatility_forecast <- function(dates, sigma, mode = "light") {
     ggplot2::geom_area(fill = tk$warning, alpha = 0.12) +
     ggplot2::geom_line(colour = tk$warning, linewidth = 0.9) +
     ggplot2::geom_point(colour = tk$warning, size = 1.4) +
-    ggplot2::labs(x = NULL, y = "σ (écart-type conditionnel prévu)") +
+    ggplot2::labs(x = NULL, y = tr_("fc_plot_sigma_axis")) +
     theme_issea(mode)
 }

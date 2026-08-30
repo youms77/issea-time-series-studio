@@ -37,7 +37,7 @@
   ps <- fc$per_series[[series1]]
   m <- fc_metrics(truth_vec, ps$mean)
   m$theil_u <- fc_theil_u(truth_vec, ps$mean, last_train_value)
-  list(run_id = run_id, model_id = rec$model_id, label_fr = rec$meta$label_fr %||% rec$model_id,
+  list(run_id = run_id, model_id = rec$model_id, label_fr = fc_run_label(rec),
        module = rec$meta$module, family = .fc_family_label(rec), series = series1,
        multivariate = length(rec$series) > 1,
        aic = rec$meta$criteria$aic %||% NA_real_, bic = rec$meta$criteria$bic %||% NA_real_,
@@ -79,7 +79,7 @@ function(req, res) {
   if (isTRUE(body$replot)) {
     cds <- store_get(sid, "forecast_eval_charts")
     if (is.null(cds)) return(clean_for_json(list(available = TRUE, ok = FALSE, replot = TRUE,
-      message_fr = "Rien à redessiner : aucune évaluation en mémoire.")))
+      message_fr = tr_("fc_nothing_to_replot_eval"))))
     show_runs <- as.character(unlist(body$show_runs %||% character(0)))
     hist_full <- isTRUE(body$hist_full)
     charts <- lapply(cds, function(cd) fc_test_chart_svg(cd, mode, w, h_in,
@@ -91,7 +91,7 @@ function(req, res) {
   run_ids <- as.character(unlist(body$run_ids %||% character(0)))
   if (length(run_ids) == 0) {
     res$status <- 400
-    return(clean_for_json(list(error = TRUE, message_fr = "Sélectionnez au moins un modèle à évaluer.")))
+    return(clean_for_json(list(error = TRUE, message_fr = tr_("fc_select_one_model"))))
   }
   metric_used <- as.character(body$metric %||% "rmse")[1]
   if (!(metric_used %in% c("rmse", "mae", "mape", "smape"))) metric_used <- "rmse"
@@ -100,21 +100,21 @@ function(req, res) {
   if (is.null(ts)) {
     res$status <- 400
     return(clean_for_json(list(error = TRUE,
-      message_fr = "Aucun test n'a été réservé à l'import : la comparaison honnête sur le test est impossible. Repli proposé : comparez les modèles ML par leur validation glissante (étape 6) et les modèles économétriques par AIC/BIC (étape 5) ; ce ne sont pas des métriques comparables entre familles, à interpréter avec prudence.",
-      fallback = list(note_fr = "Repli honnête : pas de comparaison sur le test."))))
+      message_fr = tr_("fc_no_test_reserved"),
+      fallback = list(note_fr = tr_("fc_no_test_fallback_note")))))
   }
   if (isTRUE(ts$misaligned)) {
     res$status <- 400
     return(clean_for_json(list(error = TRUE,
-      message_fr = "Le nombre d'observations préparées ne correspond plus au train + test réservé (la Préparation a peut-être changé la fréquence, ex. agrégation de calendrier) : le test n'est plus aligné. Vérifiez la Préparation ou réservez un nouveau test à l'import.")))
+      message_fr = tr_("fc_test_misaligned"))))
   }
 
   recs <- stats::setNames(lapply(run_ids, function(rid) runs_get(sid, rid)), run_ids)
   missing_ids <- run_ids[vapply(recs, is.null, logical(1))]
   if (length(missing_ids) > 0) {
     res$status <- 404
-    return(clean_for_json(list(error = TRUE, message_fr = sprintf(
-      "Modèle(s) introuvable(s) (expiré ou run_id invalide) : %s.", paste(missing_ids, collapse = ", ")))))
+    return(clean_for_json(list(error = TRUE,
+      message_fr = tr_("fc_models_not_found", paste(missing_ids, collapse = ", ")))))
   }
 
   ctx_models <- ctx_get(sid)$models %||% list()
@@ -122,7 +122,7 @@ function(req, res) {
   for (rid in run_ids) {
     rec <- recs[[rid]]
     fc <- forecast_dispatch(sid, sp, rec, ts$test_dates)
-    if (!isTRUE(fc$available)) { failures[[rid]] <- fc$message_fr %||% "Échec de prévision."; next }
+    if (!isTRUE(fc$available)) { failures[[rid]] <- fc$message_fr %||% tr_("fc_forecast_failure"); next }
     for (s in names(fc$per_series)) {
       truth_vec <- as.numeric(ts$test_values[[s]])
       last_train <- utils::tail(as.numeric(store_get(sid, "series_values")[[s]])[seq_len(length(store_get(sid,"series_dates")) - ts$h)], 1)
@@ -132,13 +132,13 @@ function(req, res) {
       rows[[length(rows) + 1L]] <- row
       forecasts_by_series[[s]] <- forecasts_by_series[[s]] %||% list()
       forecasts_by_series[[s]][[length(forecasts_by_series[[s]]) + 1L]] <- list(
-        run_id = rid, label_fr = rec$meta$label_fr %||% rec$model_id, mean = fc$per_series[[s]]$mean,
+        run_id = rid, label_fr = fc_run_label(rec), mean = fc$per_series[[s]]$mean,
         lower95 = fc$per_series[[s]]$lower[["95"]], upper95 = fc$per_series[[s]]$upper[["95"]])
     }
   }
   if (length(rows) == 0) {
     res$status <- 400
-    return(clean_for_json(list(error = TRUE, message_fr = "Aucun des modèles sélectionnés n'a pu être évalué.",
+    return(clean_for_json(list(error = TRUE, message_fr = tr_("fc_none_evaluable"),
       failures = failures)))
   }
 
@@ -254,8 +254,7 @@ function(req, res) {
     ranking = lean_rank, dm_tests = lean_dm,
     run_ids = as.list(run_ids), at = format(Sys.time(), "%Y-%m-%dT%H:%M:%S")))
   ctx_mark_visited(sid, "forecast")
-  ctx_log_decision(sid, "forecast", sprintf(
-    "Évaluation sur le test (%d observation(s)) : %d modèle(s) figé(s), meilleur = %s (%s = %s).",
+  ctx_log_decision(sid, "forecast", tr_("fc_log_evaluation",
     ts$h, length(run_ids) - length(failures),
     if (!is.null(best_summary)) best_summary$label_fr else "n.d.", toupper(metric_used),
     if (!is.null(best_summary)) formatC(best_summary$metrics[[metric_used]], digits = 4, format = "g") else "n.d."))
@@ -311,7 +310,7 @@ function(req, res) {
   if (isTRUE(body$replot)) {
     cd <- store_get(sid, paste0("forecast_future_charts::", run_id))
     if (is.null(cd)) return(clean_for_json(list(available = TRUE, ok = FALSE, replot = TRUE,
-      message_fr = "Rien à redessiner : aucune prévision en mémoire pour ce modèle.")))
+      message_fr = tr_("fc_nothing_to_replot_future"))))
     w <- .exp_dim(body$width_in, 9); h_in <- .exp_dim(body$height_in, 4)
     return(clean_for_json(list(available = TRUE, ok = TRUE, replot = TRUE, run_id = run_id,
       svgs = fc_future_svgs(cd, .exp_mode(body$theme), w, h_in), width = w, height = h_in)))
@@ -320,7 +319,7 @@ function(req, res) {
   rec <- runs_get(sid, run_id)
   if (is.null(rec)) {
     res$status <- 404
-    return(clean_for_json(list(error = TRUE, message_fr = "Modèle introuvable : il a peut-être expiré (session de 4 h) ou le run_id est invalide.")))
+    return(clean_for_json(list(error = TRUE, message_fr = tr_("fc_run_not_found"))))
   }
   h <- suppressWarnings(as.integer(body$h %||% 12L)); if (is.na(h) || h < 1L) h <- 12L
   h <- min(h, 120L)
@@ -329,7 +328,7 @@ function(req, res) {
   if (had_test_but_not_frozen) {
     res$status <- 400
     return(clean_for_json(list(error = TRUE,
-      message_fr = "Un test a été réservé à l'import : évaluez d'abord ce modèle sur le test (« Évaluer sur le jeu de test ») avant de prévoir le futur : on ne prévoit pas un modèle qui n'a pas encore fait ses preuves.")))
+      message_fr = tr_("fc_evaluate_first"))))
   }
   mode <- .exp_mode(body$theme)
   w <- .exp_dim(body$width_in, 9); h_in <- .exp_dim(body$height_in, 4)
@@ -342,7 +341,7 @@ function(req, res) {
   fc <- forecast_dispatch(sid, sp, rec, dates, scenario)
   if (!isTRUE(fc$available)) {
     res$status <- 400
-    return(clean_for_json(list(error = TRUE, message_fr = fc$message_fr %||% "La prévision a échoué.")))
+    return(clean_for_json(list(error = TRUE, message_fr = fc$message_fr %||% tr_("fc_future_failed"))))
   }
 
   series_out <- list(); svgs <- list(); chart_data <- list(panels = list())
@@ -386,7 +385,7 @@ function(req, res) {
       lo80 = ps$lower[["80"]][i] %||% NA_real_, hi80 = ps$upper[["80"]][i] %||% NA_real_,
       lo95 = ps$lower[["95"]][i] %||% NA_real_, hi95 = ps$upper[["95"]][i] %||% NA_real_))
     ctx_set(sid, "forecast", list(
-      run_id = run_id, model_fr = rec$meta$label_fr %||% rec$model_id,
+      run_id = run_id, model_fr = fc_run_label(rec),
       series = fc_primary, series_label = sp_label(sp, fc_primary),
       horizon = h, rows = fc_rows,
       has_intervals = !is.null(ps$lower[["80"]]),
@@ -396,11 +395,12 @@ function(req, res) {
       at = format(Sys.time(), "%Y-%m-%dT%H:%M:%S")))
   }
 
-  ctx_log_decision(sid, "forecast", sprintf("Prévision future : %s sur %d pas (%s).",
-    rec$meta$label_fr %||% rec$model_id, h, if (test_h == 0) "aucun test n'existait" else "modèle figé"))
+  ctx_log_decision(sid, "forecast", tr_("fc_log_future",
+    fc_run_label(rec), h,
+    if (test_h == 0) tr_("fc_log_no_test_existed") else tr_("fc_log_frozen_model")))
 
   clean_for_json(list(available = TRUE, run_id = run_id, model_id = rec$model_id,
-    label_fr = rec$meta$label_fr %||% rec$model_id, h = h, series = series_out,
+    label_fr = fc_run_label(rec), h = h, series = series_out,
     sigma = fc$sigma, detail_fr = fc$detail_fr, warnings_fr = as.list(fc$warnings_fr %||% character(0)),
     note_fr = fc$note_fr %||% "", no_test_existed = test_h == 0, svgs = svgs,
     width = w, height = h_in))
@@ -419,19 +419,19 @@ function(req, res) {
   sid <- body$sid
   if (is.null(sid) || !session_exists(sid)) {
     res$status <- 404
-    return(clean_for_json(list(error = TRUE, message_fr = "Session introuvable ou expirée. Importez de nouveau vos données.")))
+    return(clean_for_json(list(error = TRUE, message_fr = tr_("fc_session_expired"))))
   }
   ctx <- ctx_get(sid)
   ev <- ctx$evaluation
   if (is.null(ev) || is.null(ev$run_ids) || length(ev$run_ids) == 0) {
     res$status <- 400
-    return(clean_for_json(list(error = TRUE, message_fr = "Aucune évaluation sur le test disponible : évaluez d'abord des modèles.")))
+    return(clean_for_json(list(error = TRUE, message_fr = tr_("fc_no_evaluation"))))
   }
   sp <- stationarity_prepared(sid)
   ts <- forecast_test_set(sid, sp)
   if (is.null(ts) || isTRUE(ts$misaligned)) {
     res$status <- 400
-    return(clean_for_json(list(error = TRUE, message_fr = "Le test réservé n'est plus disponible ou alignable.")))
+    return(clean_for_json(list(error = TRUE, message_fr = tr_("fc_test_unavailable"))))
   }
   s <- ev$primary_series
   truth_vec <- as.numeric(ts$test_values[[s]])

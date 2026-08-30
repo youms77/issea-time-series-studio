@@ -1,0 +1,8 @@
+{
+  "stationnaire": "Stationary",
+  "stationnaire_tendance": "Trend-stationary",
+  "assume_stationnaire": "Assumed stationary",
+  "a_revoir": "To review",
+  "non_stationnaire": "Still non-stationary",
+  "notSet": "Not assessed"
+}

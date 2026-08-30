@@ -25,7 +25,7 @@
   if (is.null(sid) || !session_exists(sid)) {
     res$status <- 404
     return(list(err = list(error = TRUE,
-      message_fr = "Session introuvable ou expirée. Importez de nouveau vos données.")))
+      message_fr = tr_("ai_session_expired"))))
   }
   list(sid = sid)
 }
@@ -92,7 +92,7 @@ function(req, res) {
   qid <- as.character(body$question_id %||% "")[1]
   if (!nzchar(qid)) {
     res$status <- 400
-    return(clean_for_json(list(error = TRUE, message_fr = "Aucune question demandée.")))
+    return(clean_for_json(list(error = TRUE, message_fr = tr_("ai_no_question_requested"))))
   }
   use_llm <- if (is.null(body$use_llm)) TRUE else isTRUE(body$use_llm)
 
@@ -125,7 +125,7 @@ function(req, res) {
   question <- trimws(as.character(body$question %||% "")[1])
   if (is.na(question) || !nzchar(question)) {
     res$status <- 400
-    return(clean_for_json(list(error = TRUE, message_fr = "Écrivez d'abord votre question.")))
+    return(clean_for_json(list(error = TRUE, message_fr = tr_("ai_write_question_first"))))
   }
   # Plafond : une question n'est pas un corpus. Coupé plutôt que refusé, pour ne
   # pas perdre la saisie de quelqu'un qui a écrit un paragraphe.
@@ -138,7 +138,7 @@ function(req, res) {
   if (!isTRUE(out$available)) {
     res$status <- if (isTRUE(out$rate_limited)) 429 else 503
     return(clean_for_json(list(error = TRUE, available = FALSE,
-      message_fr = out$message_fr %||% "Assistant IA indisponible pour le moment.")))
+      message_fr = out$message_fr %||% tr_("ai_temporarily_unavailable"))))
   }
   clean_for_json(out)
 }
@@ -161,14 +161,14 @@ function(req, res) {
   step <- as.character(body$step %||% "")[1]
   if (!(step %in% STEP_ORDER)) {
     res$status <- 400
-    return(clean_for_json(list(error = TRUE, message_fr = "Étape inconnue.")))
+    return(clean_for_json(list(error = TRUE, message_fr = tr_("ai_unknown_step"))))
   }
 
   out <- ai_socratic(sid, step)
   if (!isTRUE(out$available)) {
     res$status <- 503
     return(clean_for_json(list(error = TRUE, available = FALSE,
-      message_fr = out$message_fr %||% "Assistant IA indisponible pour le moment.")))
+      message_fr = out$message_fr %||% tr_("ai_temporarily_unavailable"))))
   }
   clean_for_json(out)
 }
@@ -187,23 +187,23 @@ function(req, res) {
     m <- Filter(function(m) identical(.aq_chr(m$run_id), id), .aq_models(ctx))
     if (length(m) == 0) return(NULL)
     m <- m[[1]]
-    add("Modèle", .aq_chr(m$label_fr))
-    add("Spécification", .aq_chr(m$spec_fr, "—"))
-    add("Série(s)", paste(unlist(m$series %||% list()), collapse = ", "))
+    add(tr_("ai_f_model"), .aq_chr(m$label_fr))
+    add(tr_("ai_f_spec"), .aq_chr(m$spec_fr, trv("—", "—")))
+    add(tr_("ai_f_series"), paste(unlist(m$series %||% list()), collapse = ", "))
     add("AIC", .aq_num(m$aic)); add("BIC", .aq_num(m$bic))
-    add("Diagnostics des résidus", .aq_chr(m$hypotheses_status, "non consultés"))
+    add(tr_("ai_f_residual_diag"), .aq_chr(m$hypotheses_status, tr_("ai_f_not_consulted")))
     return(f)
   }
 
   if (identical(kind, "comparison")) {
     ev <- ctx$evaluation %||% list()
     if (length(ev) == 0) return(NULL)
-    add("Métrique de classement", toupper(.aq_chr(ev$metric_used)))
-    add("Taille du test", sprintf("%s observations", .aq_num(ev$test_h, 6)))
+    add(tr_("ai_f_ranking_metric"), toupper(.aq_chr(ev$metric_used)))
+    add(tr_("ai_f_test_size"), tr_("ai_f_n_obs", .aq_num(ev$test_h, 6)))
     for (r in ev$ranking %||% list())
-      add(sprintf("%s%s", .aq_chr(r$label_fr), if (isTRUE(r$is_baseline)) " (référence naïve)" else ""),
-          sprintf("RMSE = %s · MAE = %s · U de Theil = %s",
-                  .aq_num(r$rmse), .aq_num(r$mae), .aq_num(r$theil_u)))
+      add(sprintf("%s%s", .aq_chr(r$label_fr), if (isTRUE(r$is_baseline)) tr_("ai_f_naive_ref") else ""),
+          sprintf("RMSE = %s · MAE = %s · %s = %s",
+                  .aq_num(r$rmse), .aq_num(r$mae), trv("U de Theil", "Theil's U"), .aq_num(r$theil_u)))
     for (t in ev$dm_tests %||% list()) add("Diebold-Mariano", .aq_chr(t$message_fr))
     return(f)
   }
@@ -211,20 +211,20 @@ function(req, res) {
   if (identical(kind, "irf")) {
     d <- (ctx$dynamics %||% list())$irf %||% NULL
     if (is.null(d)) return(NULL)
-    add("Type de choc", .aq_chr(d$shock_fr))
-    add("Ordre d'identification", .aq_chr(d$order_fr %||% (ctx$dynamics %||% list())$order_fr))
+    add(tr_("ai_f_shock_type"), .aq_chr(d$shock_fr))
+    add(tr_("ai_f_id_order"), .aq_chr(d$order_fr %||% (ctx$dynamics %||% list())$order_fr))
     sig <- Filter(function(p) isTRUE(p$any_significant) && !identical(p$impulse, p$response),
                   d$pairs %||% list())
-    if (length(sig) == 0) add("Réponses croisées significatives", "aucune")
-    for (p in sig) add("Réponse retenue", .aq_chr(p$reading_fr))
+    if (length(sig) == 0) add(tr_("ai_f_sig_cross_resp"), tr_("ai_f_none"))
+    for (p in sig) add(tr_("ai_f_kept_response"), .aq_chr(p$reading_fr))
     return(f)
   }
 
   if (identical(kind, "fevd")) {
     d <- (ctx$dynamics %||% list())$fevd %||% NULL
     if (is.null(d)) return(NULL)
-    add("Horizon", .aq_chr(d$n_ahead))
-    for (r in d$readings %||% list()) add("Lecture", .aq_chr(r$reading_fr))
+    add(tr_("ai_f_horizon"), .aq_chr(d$n_ahead))
+    for (r in d$readings %||% list()) add(tr_("ai_f_reading"), .aq_chr(r$reading_fr))
     return(f)
   }
 
@@ -251,7 +251,7 @@ function(req, res) {
   id <- as.character((body$target %||% list())$id %||% "")[1]
   if (!(kind %in% c("test", "model_run", "irf", "fevd", "comparison"))) {
     res$status <- 400
-    return(clean_for_json(list(error = TRUE, message_fr = "Type de résultat inconnu.")))
+    return(clean_for_json(list(error = TRUE, message_fr = tr_("ai_unknown_result_kind"))))
   }
 
   # Faits fournis par le frontend (cas d'une TestCard) ou relus du contexte.
@@ -264,9 +264,7 @@ function(req, res) {
   }
   if (is.null(facts) || length(facts) == 0) {
     res$status <- 400
-    return(clean_for_json(list(error = TRUE, message_fr = paste(
-      "Ce résultat n'a pas été trouvé dans la mémoire d'analyse :",
-      "il a peut-être expiré, ou n'a pas encore été calculé."))))
+    return(clean_for_json(list(error = TRUE, message_fr = tr_("ai_result_not_found"))))
   }
 
   av <- ai_available()

@@ -118,17 +118,12 @@ read_csv_smart <- function(raw_bytes) {
     if (!is.null(alt)) { df <- alt; dec <- "," }
   }
   if (is.null(df) || ncol(df) == 0) {
-    stop(sprintf(paste0("le fichier n'a pas pu être découpé en colonnes. Séparateur retenu : ",
-                        "« %s », encodage : %s. Vérifiez que le fichier est bien un tableau ",
-                        "(une ligne d'en-tête, puis une ligne par période) et qu'il ne commence ",
-                        "pas par des lignes de commentaire."),
-                 if (identical(sep, "\t")) "tabulation" else sep, encoding))
+    stop(tr("import_csv_no_columns",
+            if (identical(sep, "\t")) trv("tabulation", "tab") else sep, encoding))
   }
   if (ncol(df) == 1) {
-    stop(sprintf(paste0("une seule colonne a été trouvée avec le séparateur « %s ». Le vrai ",
-                        "séparateur est probablement différent, ou le fichier commence par des ",
-                        "lignes de commentaire."),
-                 if (identical(sep, "\t")) "tabulation" else sep))
+    stop(tr("import_csv_one_column",
+            if (identical(sep, "\t")) trv("tabulation", "tab") else sep))
   }
 
   list(df = df, sep = sep, dec = dec, encoding = encoding)
@@ -143,14 +138,13 @@ read_excel_smart <- function(raw_bytes, ext, sheet = NULL) {
   writeBin(raw_bytes, tmp)
 
   sheets <- tryCatch(readxl::excel_sheets(tmp), error = function(e) character(0))
-  if (length(sheets) == 0) stop("aucune feuille n'a pu être lue dans ce classeur.")
+  if (length(sheets) == 0) stop(tr("import_no_sheet_readable"))
 
   if (is.null(sheet) || !nzchar(sheet)) {
     return(list(df = NULL, sheets = sheets, sheet = NULL))
   }
   if (!(sheet %in% sheets)) {
-    stop(paste0("feuille « ", sheet, " » introuvable (feuilles disponibles : ",
-                paste(sheets, collapse = ", "), ")."))
+    stop(tr("import_sheet_not_found", sheet, paste(sheets, collapse = ", ")))
   }
   df <- as.data.frame(readxl::read_excel(tmp, sheet = sheet, guess_max = 10000,
                                           col_types = "text"),
@@ -415,6 +409,18 @@ parse_period_label <- function(x, format = NULL) {
 FREQ_LABELS_FR <- c(annual = "Annuelle", quarterly = "Trimestrielle",
                      monthly = "Mensuelle", weekly = "Hebdomadaire",
                      daily = "Quotidienne")
+# NOM HÉRITÉ : FREQ_LABELS_FR reste en français (utilisé tel quel par
+# ctx_log_decision et par tout code qui n'est pas encore passé à freq_label()).
+# freq_label(code), lui, résout dans la langue de la requête en cours : c'est
+# lui qu'il faut appeler pour tout ce qui part vers le frontend (frequency_fr,
+# frequency_detected_fr...).
+FREQ_LABELS_EN <- c(annual = "Annual", quarterly = "Quarterly",
+                     monthly = "Monthly", weekly = "Weekly",
+                     daily = "Daily")
+freq_label <- function(code) {
+  tbl <- if (identical(lang_get(), "en")) FREQ_LABELS_EN else FREQ_LABELS_FR
+  unname(tbl[code])
+}
 FREQ_PERIODS_PER_YEAR <- c(annual = 1, quarterly = 4, monthly = 12,
                             weekly = 52, daily = 365.25)
 FREQ_SEQ_BY <- c(annual = "year", quarterly = "3 months", monthly = "month",
@@ -436,7 +442,7 @@ detect_frequency <- function(dates) {
       ref <- c(annual = 365.25, quarterly = 91.3, monthly = 30.4, weekly = 7, daily = 1)
       names(which.min(abs(ref - med)))
     }
-  list(code = code, label_fr = unname(FREQ_LABELS_FR[code]), median_days = med)
+  list(code = code, label_fr = freq_label(code), median_days = med)
 }
 
 #' Doublons de dates, trous de calendrier, périodes incomplètes en bordure.
@@ -455,16 +461,16 @@ calendar_warnings <- function(dates, freq_code) {
 
     if (freq_code == "monthly") {
       if (as.integer(format(u[1], "%m")) != 1)
-        boundary <- c(boundary, "Première année incomplète (la série ne démarre pas en janvier).")
+        boundary <- c(boundary, tr("import_boundary_start_month"))
       if (as.integer(format(u[length(u)], "%m")) != 12)
-        boundary <- c(boundary, "Dernière année incomplète (la série ne se termine pas en décembre).")
+        boundary <- c(boundary, tr("import_boundary_end_month"))
     } else if (freq_code == "quarterly") {
       q1 <- (as.integer(format(u[1], "%m")) - 1) %/% 3 + 1
       qn <- (as.integer(format(u[length(u)], "%m")) - 1) %/% 3 + 1
       if (q1 != 1)
-        boundary <- c(boundary, "Première année incomplète (la série ne démarre pas au 1er trimestre).")
+        boundary <- c(boundary, tr("import_boundary_start_quarter"))
       if (qn != 4)
-        boundary <- c(boundary, "Dernière année incomplète (la série ne se termine pas au 4e trimestre).")
+        boundary <- c(boundary, tr("import_boundary_end_quarter"))
     }
   }
 
@@ -491,23 +497,23 @@ pivot_wide_to_long <- function(df, id_cols, period_cols) {
   missing_id <- setdiff(id_cols, names(df))
   missing_period <- setdiff(period_cols, names(df))
   if (length(missing_id) > 0) {
-    stop(paste0("colonnes d'identification introuvables : ", paste(missing_id, collapse = ", ")))
+    stop(tr("import_id_cols_not_found", paste(missing_id, collapse = ", ")))
   }
   if (length(missing_period) > 0) {
-    stop(paste0("colonnes de période introuvables : ", paste(missing_period, collapse = ", ")))
+    stop(tr("import_period_cols_not_found", paste(missing_period, collapse = ", ")))
   }
-  if (length(period_cols) < 1) stop("sélectionnez au moins une colonne de période.")
-  if (length(id_cols) < 1) stop("sélectionnez au moins une colonne d'identification.")
+  if (length(period_cols) < 1) stop(tr("import_select_period_col"))
+  if (length(id_cols) < 1) stop(tr("import_select_id_col"))
 
   # Écarte les lignes sans aucune identification (pieds de page de type
   # "Data from database: ..." fréquents dans les extractions Banque mondiale) :
   # ce ne sont pas des séries, juste des métadonnées éditoriales du fichier.
   has_id <- apply(df[id_cols], 1, function(r) any(!is.na(r) & nzchar(trimws(as.character(r)))))
   df <- df[has_id, , drop = FALSE]
-  if (nrow(df) == 0) stop("aucune ligne exploitable après filtrage des colonnes d'identification.")
+  if (nrow(df) == 0) stop(tr("import_no_usable_row"))
 
   series_id <- apply(df[id_cols], 1, function(r) paste(trimws(as.character(r)), collapse = " · "))
-  series_id[!nzchar(series_id)] <- "Série"
+  series_id[!nzchar(series_id)] <- tr("import_series_fallback_label")
   series_id <- make.unique(series_id, sep = " #")
 
   vals <- df[period_cols]
@@ -538,4 +544,170 @@ clean_period_labels <- function(x) {
 preview_of <- function(df, n = 20) {
   cols <- lapply(names(df), function(nm) list(name = nm, type = guess_col_type(df[[nm]])))
   list(columns = cols, rows = utils::head(df, n), n_rows = nrow(df), n_cols = ncol(df))
+}
+
+# ==============================================================================
+# INGESTION PARTAGÉE + JEUX DE DÉMONSTRATION
+# ------------------------------------------------------------------------------
+# `import_ingest_bytes()` est le corps de POST /api/import/upload, extrait du
+# routeur pour que la démonstration emprunte EXACTEMENT le même chemin : même
+# lecture, même résolution de session, même invalidation en cascade, même
+# devinette d'orientation, même aperçu. Sans cette extraction, les deux portes
+# d'entrée de la plateforme finiraient par diverger sans que rien ne le signale.
+# ==============================================================================
+
+#' Ingère un fichier déjà en mémoire (octets bruts) et rend la charge utile
+#' publique de l'import. Modifie `res$status` en place en cas d'erreur.
+#'
+#' @param raw      vecteur d'octets du fichier
+#' @param filename nom affiché (sert aussi à deviner l'extension si `ext` manque)
+#' @param sid_in   session à réutiliser, ou NULL pour en créer une
+#' @param sheet    feuille Excel choisie, ou NULL
+#' @param res      objet réponse plumber
+import_ingest_bytes <- function(raw, filename, sid_in = NULL, sheet = NULL, res = NULL) {
+  if (is.null(raw) || length(raw) == 0) {
+    if (!is.null(res)) res$status <- 400
+    return(list(error = TRUE, message_fr = tr("import_no_file")))
+  }
+  if (length(raw) > MAX_UPLOAD_BYTES) {
+    if (!is.null(res)) res$status <- 413
+    return(list(error = TRUE, message_fr = tr("import_file_too_large")))
+  }
+
+  ext <- tolower(tools::file_ext(filename))
+  if (!(ext %in% c("csv", "xlsx", "xls"))) {
+    if (!is.null(res)) res$status <- 400
+    return(list(error = TRUE, message_fr = tr("import_unrecognized_format")))
+  }
+
+  # Session : réutilise si fournie et valide (nouvel import = donnée amont qui
+  # change -> invalidation en cascade si un import précédent était complet).
+  invalidated <- character(0)
+  sid <- sid_in
+  if (!is.null(sid) && session_exists(sid)) {
+    if (!is.null(ctx_get(sid)$meta$n_obs)) {
+      invalidated <- ctx_invalidate_downstream(sid, "import")
+    }
+    # Un AUTRE fichier arrive : les séries retenues, les métadonnées et tout ce
+    # que le magasin de session a dérivé de l'ancien jeu ne décrivent plus rien.
+    invalidated <- c(invalidated, ctx_reset_dataset(sid))
+    store_reset_dataset(sid)
+  } else {
+    sid <- new_session()
+  }
+
+  if (ext == "csv") {
+    parsed <- tryCatch(read_csv_smart(raw), error = function(e) e)
+    if (inherits(parsed, "error")) {
+      if (!is.null(res)) res$status <- 400
+      return(list(error = TRUE, message_fr = tr("import_csv_read_failed", conditionMessage(parsed))))
+    }
+    df <- parsed$df
+    store_set(sid, "import_filename", filename)
+    store_set(sid, "import_format", "csv")
+    store_set(sid, "import_detect", list(sep = parsed$sep, dec = parsed$dec, encoding = parsed$encoding))
+    store_set(sid, "import_raw_df", df)
+    store_set(sid, "import_working_df", df)
+    orientation <- guess_orientation(df)
+    store_set(sid, "import_orientation", orientation)
+
+    return(list(
+      sid = sid, format = "csv", filename = filename, size_bytes = length(raw),
+      detect = list(separator = parsed$sep, decimal = parsed$dec, encoding = parsed$encoding),
+      orientation_guess = orientation,
+      date_col_guess = guess_date_col(df),
+      preview = preview_of(df),
+      invalidated = as.list(invalidated)
+    ))
+  }
+
+  # Excel
+  parsed <- tryCatch(read_excel_smart(raw, ext = ext, sheet = sheet), error = function(e) e)
+  if (inherits(parsed, "error")) {
+    if (!is.null(res)) res$status <- 400
+    return(list(error = TRUE, message_fr = tr("import_excel_read_failed", conditionMessage(parsed))))
+  }
+
+  store_set(sid, "import_filename", filename)
+  store_set(sid, "import_format", "excel")
+  store_set(sid, "import_sheets", parsed$sheets)
+
+  if (is.null(parsed$df)) {
+    # Feuille pas encore choisie : on renvoie la liste des feuilles seulement.
+    return(list(
+      sid = sid, format = "excel", filename = filename, size_bytes = length(raw),
+      sheets = as.list(parsed$sheets),
+      invalidated = as.list(invalidated)
+    ))
+  }
+
+  df <- parsed$df
+  store_set(sid, "import_sheet", parsed$sheet)
+  store_set(sid, "import_raw_df", df)
+  store_set(sid, "import_working_df", df)
+  orientation <- guess_orientation(df)
+  store_set(sid, "import_orientation", orientation)
+
+  list(
+    sid = sid, format = "excel", filename = filename, size_bytes = length(raw),
+    sheets = as.list(parsed$sheets), sheet = parsed$sheet,
+    orientation_guess = orientation,
+    date_col_guess = guess_date_col(df),
+    preview = preview_of(df),
+    invalidated = as.list(invalidated)
+  )
+}
+
+# ------------------------------------------------------------------------------
+# Catalogue des jeux de démonstration
+# ------------------------------------------------------------------------------
+# LISTE BLANCHE, jamais un chemin venu du client : `dataset_id` est comparé aux
+# clés de cette liste, et le nom de fichier n'est jamais construit à partir de
+# la requête. Les libellés vivent dans i18n_msg_import.R et sont résolus À
+# CHAQUE requête par demo_datasets_public(), jamais figés ici.
+DEMO_DATASETS <- list(
+  zone_euro = list(
+    file = "demo_zone_euro.csv",
+    label_key = "import_demo_euro_label",
+    desc_key = "import_demo_euro_desc",
+    n_series = 5L, n_obs = 309L, freq = "monthly"
+  ),
+  air_passengers = list(
+    file = "AirPassengers.csv",
+    label_key = "import_demo_air_label",
+    desc_key = "import_demo_air_desc",
+    n_series = 1L, n_obs = 144L, freq = "monthly"
+  )
+)
+
+#' Dossier des jeux de démonstration, en absolu. BACKEND_DIR est posé par
+#' plumber.R ; le repli sur "backend" ne sert qu'aux tests hors serveur.
+demo_dir <- function() {
+  root <- if (exists("BACKEND_DIR", inherits = TRUE)) get("BACKEND_DIR", inherits = TRUE) else "backend"
+  file.path(root, "bases")
+}
+
+#' Chemin absolu d'un jeu de démonstration, ou NULL si l'id est inconnu ou si le
+#' fichier a disparu du disque.
+demo_dataset_path <- function(id) {
+  entry <- DEMO_DATASETS[[id]]
+  if (is.null(entry)) return(NULL)
+  p <- file.path(demo_dir(), entry$file)
+  if (!file.exists(p)) return(NULL)
+  p
+}
+
+#' Catalogue PUBLIC (sérialisable), libellés résolus dans la langue de la
+#' requête. Un jeu dont le fichier manque sur le serveur n'est pas annoncé :
+#' mieux vaut un bouton absent qu'un bouton qui échoue.
+demo_datasets_public <- function() {
+  ids <- names(DEMO_DATASETS)
+  entries <- lapply(ids, function(id) {
+    if (is.null(demo_dataset_path(id))) return(NULL)
+    e <- DEMO_DATASETS[[id]]
+    list(id = id, label_fr = tr(e$label_key), description_fr = tr(e$desc_key),
+         n_series = e$n_series, n_obs = e$n_obs,
+         frequency = e$freq, frequency_fr = freq_label(e$freq))
+  })
+  Filter(Negate(is.null), entries)
 }

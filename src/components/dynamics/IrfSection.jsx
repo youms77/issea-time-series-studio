@@ -13,6 +13,7 @@
    ========================================================================== */
 
 import { useState } from 'react'
+import { useTranslation } from 'react-i18next'
 import { Activity, ChevronDown, ChevronRight, Play } from 'lucide-react'
 import { Card, CardBody, CardHeader, Button, Select, Label, Alert, Badge, cn } from '../shared/ui.jsx'
 import InfoPopover from '../shared/InfoPopover.jsx'
@@ -25,6 +26,7 @@ export default function IrfSection({
   series = [], labels = {}, order = [], defaultOrder = [], onOrderChange,
   options, onOptionsChange, onRun, result, loading, error,
 }) {
+  const { t } = useTranslation('dynamics')
   const [advanced, setAdvanced] = useState(false)
   const pairs = asArray(result?.pairs).filter((p) => p.impulse !== p.response)
   const set = (k, v) => onOptionsChange({ ...options, [k]: v })
@@ -35,7 +37,7 @@ export default function IrfSection({
         aside={result && (
           <span className="inline-flex items-center gap-1.5">
             {result.ortho && result.order_fr && (
-              <Badge tone="warning">ordre : {result.order_fr}</Badge>
+              <Badge tone="warning">{t('irf.badgeOrder', { order: result.order_fr })}</Badge>
             )}
             <Badge tone="neutral">{result.shock_fr}</Badge>
           </span>
@@ -43,18 +45,19 @@ export default function IrfSection({
       >
         <span className="inline-flex items-center gap-2">
           <Activity size={14} strokeWidth={1.9} className="text-accent" />
-          Réponses aux impulsions
+          {t('irf.title')}
           <InfoPopover entry={dynamicsInfo.irf} />
           {/* L'identification n'existe qu'une fois le calcul lancé : le bouton
               n'apparaît donc pas avant, il n'aurait rien à dire. */}
           {result?.identification_fr && (
             <InfoPopover
               tone={result.ortho ? 'warning' : 'info'}
-              title={result.ortho ? "Hypothèse d'identification" : "Sans hypothèse d'ordre"}
+              title={result.ortho ? t('irf.identificationTitle') : t('irf.noOrderTitle')}
               body={[
                 result.identification_fr,
                 result.ortho && result.order_fr
-                  ? `Ordre retenu : ${result.order_fr}${result.reordered ? " (modifié par rapport à l'ordre d'estimation)" : ''}`
+                  ? t('irf.orderRetained', { order: result.order_fr }) +
+                    (result.reordered ? t('irf.orderReordered') : '')
                   : '',
               ].filter(Boolean).join('\n')}
             />
@@ -66,24 +69,24 @@ export default function IrfSection({
         {/* ---- Essentiel : quoi choquer, quoi regarder ---- */}
         <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
           <div>
-            <Label htmlFor="irf-impulse" hint="La variable choquée">Choc sur</Label>
+            <Label htmlFor="irf-impulse" hint={t('irf.impulseHint')}>{t('irf.impulseLabel')}</Label>
             <Select id="irf-impulse" value={options.impulse}
                     onChange={(e) => set('impulse', e.target.value)}>
-              <option value="all">Toutes les variables</option>
+              <option value="all">{t('irf.allVariables')}</option>
               {series.map((s) => <option key={s} value={s}>{labels[s] || s}</option>)}
             </Select>
           </div>
           <div>
-            <Label htmlFor="irf-response" hint="La variable observée">Réponse de</Label>
+            <Label htmlFor="irf-response" hint={t('irf.responseHint')}>{t('irf.responseLabel')}</Label>
             <Select id="irf-response" value={options.response}
                     onChange={(e) => set('response', e.target.value)}>
-              <option value="all">Toutes les variables</option>
+              <option value="all">{t('irf.allVariables')}</option>
               {series.map((s) => <option key={s} value={s}>{labels[s] || s}</option>)}
             </Select>
           </div>
           <div className="flex items-end">
             <Button icon={Play} loading={loading} onClick={onRun} className="w-full">
-              Calculer les réponses
+              {t('irf.run')}
             </Button>
           </div>
         </div>
@@ -98,21 +101,21 @@ export default function IrfSection({
                           'hover:text-fg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ring)] rounded-token')}
           >
             {advanced ? <ChevronDown size={14} strokeWidth={2} /> : <ChevronRight size={14} strokeWidth={2} />}
-            Options avancées : identification, horizon, cumul
+            {t('irf.advancedToggle')}
           </button>
 
           {advanced && (
             <div className="px-3.5 pb-4 pt-1 space-y-4 border-t border-border">
               <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
                 <div>
-                  <Label htmlFor="irf-h" hint="Périodes après le choc">Horizon</Label>
+                  <Label htmlFor="irf-h" hint={t('irf.horizonHint')}>{t('irf.horizon')}</Label>
                   <Select id="irf-h" value={String(options.n_ahead)}
                           onChange={(e) => set('n_ahead', Number(e.target.value))}>
                     {[6, 12, 18, 24, 36, 48].map((h) => <option key={h} value={h}>{h}</option>)}
                   </Select>
                 </div>
                 <div>
-                  <Label htmlFor="irf-runs" hint="Réplications de l’intervalle">Bootstrap</Label>
+                  <Label htmlFor="irf-runs" hint={t('irf.bootstrapHint')}>{t('irf.bootstrap')}</Label>
                   <Select id="irf-runs" value={String(options.runs)}
                           onChange={(e) => set('runs', Number(e.target.value))}>
                     {[50, 100, 200, 500].map((r) => <option key={r} value={r}>{r}</option>)}
@@ -123,14 +126,14 @@ export default function IrfSection({
                     <input type="checkbox" checked={options.ortho}
                            onChange={(e) => set('ortho', e.target.checked)}
                            className="mt-0.5 accent-[var(--accent)]" />
-                    <span>Orthogonaliser les chocs <span className="text-subtle">(Cholesky)</span></span>
+                    <span>{t('irf.orthogonalize')} <span className="text-subtle">{t('irf.orthogonalizeParen')}</span></span>
                   </label>
                   <label className="flex items-start gap-2 text-[12.5px] text-fg cursor-pointer">
                     <input type="checkbox" checked={options.cumulative}
                            onChange={(e) => set('cumulative', e.target.checked)}
                            className="mt-0.5 accent-[var(--accent)]" />
                     <span className="inline-flex items-center gap-1.5">
-                      Réponse cumulée
+                      {t('irf.cumulative')}
                       <InfoPopover entry={dynamicsInfo.cumulative_irf} />
                     </span>
                   </label>
@@ -139,7 +142,7 @@ export default function IrfSection({
 
               <div className="pt-1">
                 <div className="flex items-center gap-2 mb-2">
-                  <h4 className="text-[13px] font-semibold text-fg">Ordre d’identification</h4>
+                  <h4 className="text-[13px] font-semibold text-fg">{t('irf.identificationOrder')}</h4>
                   <InfoPopover entry={dynamicsInfo.cholesky_order} />
                 </div>
                 <OrderEditor
@@ -147,33 +150,34 @@ export default function IrfSection({
                   onChange={onOrderChange} disabled={!options.ortho}
                 />
                 {!options.ortho && (
-                  <p className="text-[11.5px] text-subtle mt-2 leading-snug">
-                    Sans orthogonalisation, l’ordre n’intervient pas : l’éditeur est désactivé.
-                  </p>
+                  <p className="text-[11.5px] text-subtle mt-2 leading-snug">{t('irf.orderDisabled')}</p>
                 )}
               </div>
             </div>
           )}
         </div>
 
-        {error && <Alert tone="danger" title="Calcul impossible">{error}</Alert>}
+        {error && <Alert tone="danger" title={t('irf.errorTitle')}>{error}</Alert>}
 
         <SvgFrame
           svg={result?.svg} loading={loading} height={420}
-          message="Choisissez les variables puis lancez le calcul : la grille croise les réponses (en lignes) et les chocs (en colonnes)."
+          message={t('irf.placeholder')}
         />
 
         {result && (
           <p className="text-[11.5px] text-subtle leading-snug">
-            Ruban = intervalle de confiance bootstrap à {Math.round((result.ci ?? 0.95) * 100)} % ({result.runs} réplications).
-            Là où il contient la ligne zéro, la réponse n’est pas distinguable de zéro. Échelle : {result.scale_fr}.
+            {t('irf.ciNote', {
+              ci: Math.round((result.ci ?? 0.95) * 100),
+              runs: result.runs,
+              scale: result.scale_fr,
+            })}
           </p>
         )}
 
         {/* ---- Lectures françaises automatiques (réponses croisées) ---- */}
         {pairs.length > 0 && (
           <div className="space-y-2">
-            <h4 className="text-[13px] font-semibold text-fg">Lecture des réponses croisées</h4>
+            <h4 className="text-[13px] font-semibold text-fg">{t('irf.crossReadings')}</h4>
             <ul className="space-y-1.5">
               {pairs.map((p, i) => (
                 <li key={i} className="flex items-start gap-2.5 rounded-token bg-surface-2 px-3 py-2">
@@ -185,7 +189,7 @@ export default function IrfSection({
                   <span className="text-[12.5px] text-muted leading-relaxed">
                     {p.reading_fr}
                     {p.any_significant && (
-                      <span className="text-subtle"> (pic : {fmtNum(p.peak_value, 4)})</span>
+                      <span className="text-subtle">{t('irf.peak', { value: fmtNum(p.peak_value, 4) })}</span>
                     )}
                   </span>
                 </li>

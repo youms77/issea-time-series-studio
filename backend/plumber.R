@@ -78,6 +78,21 @@ if (!nzchar(TS_JWT_SECRET)) {
           "TS_JWT_SECRET dans backend/.env pour un secret stable.")
 }
 
+source(file.path(BACKEND_DIR, "R", "i18n.R"))
+source(file.path(BACKEND_DIR, "R", "i18n_msg_core.R"))
+source(file.path(BACKEND_DIR, "R", "i18n_msg_import.R"))
+source(file.path(BACKEND_DIR, "R", "i18n_msg_explore.R"))
+source(file.path(BACKEND_DIR, "R", "i18n_msg_prepare.R"))
+source(file.path(BACKEND_DIR, "R", "i18n_msg_stationarity.R"))
+source(file.path(BACKEND_DIR, "R", "i18n_msg_econometrics.R"))
+source(file.path(BACKEND_DIR, "R", "i18n_msg_ml.R"))
+source(file.path(BACKEND_DIR, "R", "i18n_msg_forecast.R"))
+source(file.path(BACKEND_DIR, "R", "i18n_msg_dynamics.R"))
+source(file.path(BACKEND_DIR, "R", "i18n_msg_report.R"))
+source(file.path(BACKEND_DIR, "R", "i18n_msg_ai.R"))
+# Service du frontend compilé (dist/) par le backend lui-même. Inerte tant que
+# dist/ n'existe pas : en développement, c'est Vite qui sert l'interface.
+source(file.path(BACKEND_DIR, "R", "static_frontend.R"))
 source(file.path(BACKEND_DIR, "R", "session_store.R"))
 source(file.path(BACKEND_DIR, "R", "serialization.R"))
 source(file.path(BACKEND_DIR, "R", "context.R"))
@@ -123,6 +138,7 @@ source(file.path(BACKEND_DIR, "R", "ai_bank_results.R"))
 source(file.path(BACKEND_DIR, "R", "ai_helpers.R"))
 
 db_init()
+db_seed_demo_user()
 
 # ---- Routeur --------------------------------------------------------------------
 # Construit depuis les fichiers annotés (#* @get / @post…) : c'est CE mécanisme
@@ -136,12 +152,15 @@ db_init()
 # CHAQUE routeur avant le montage, sous peine de voir les erreurs des
 # sous-routeurs remonter au client sous la forme brute de plumber au lieu du
 # message français attendu.
+#
+# NOM HÉRITÉ : le champ reste "message_fr" (une centaine de sites de lecture
+# côté frontend) mais contient désormais le message dans la langue de la
+# requête (tr(), via le filtre "lang" posé plus bas, avant "auth").
 error_handler <- function(req, res, err) {
   message("Erreur API [", req$REQUEST_METHOD, " ", req$PATH_INFO, "] : ", conditionMessage(err))
   res$status <- 500
   list(error = TRUE,
-       message_fr = paste0("Une erreur interne est survenue : ",
-                           conditionMessage(err)))
+       message_fr = tr("internal_error", conditionMessage(err)))
 }
 
 pr_core         <- pr(file.path(BACKEND_DIR, "R", "routes", "core.R"))
@@ -210,15 +229,31 @@ pr_core$mount("/__docs__/", pr())
 
 pr <- pr_mount(pr_core, "/", pr_import)
 
+# Frontend compilé : posé en PREMIER filtre, donc AVANT "auth". Un filtre posé
+# après refuserait la page d'accueil faute de jeton, c'est-à-dire refuserait
+# d'afficher l'écran de connexion. Sans dist/, il se contente de transmettre.
+pr <- pr_filter(pr, "frontend", sf_frontend_filter)
+
 # CORS (dev uniquement) : Vite tourne sur 5173.
 pr <- pr_filter(pr, "cors", function(req, res) {
   res$setHeader("Access-Control-Allow-Origin", "http://localhost:5173")
   res$setHeader("Access-Control-Allow-Methods", "GET, POST, PUT, DELETE, OPTIONS")
-  res$setHeader("Access-Control-Allow-Headers", "Content-Type, Authorization")
+  # Accept-Language : le frontend l'envoie sur CHAQUE appel (src/lib/api.js,
+  # buildHeaders()) pour que le backend réponde dans la langue active.
+  res$setHeader("Access-Control-Allow-Headers", "Content-Type, Authorization, Accept-Language")
   if (identical(req$REQUEST_METHOD, "OPTIONS")) {
     res$status <- 200
     return(list())
   }
+  forward()
+})
+
+# Langue de la requête : posé AVANT "auth" pour que même une réponse 401 (jeton
+# absent/expiré) soit déjà dans la bonne langue. lang_set() range la langue
+# dans une variable de portée requête (backend/R/i18n.R) : tr(), utilisé par
+# n'importe quel helper en aval, la lit sans qu'on lui passe rien.
+pr <- pr_filter(pr, "lang", function(req, res) {
+  lang_set(req$HTTP_ACCEPT_LANGUAGE)
   forward()
 })
 
@@ -229,7 +264,10 @@ pr <- pr_set_error(pr, error_handler)
 
 # ---- Lancement -------------------------------------------------------------------
 print(BACKEND_DIR)
-TS_PORT <- suppressWarnings(as.integer(Sys.getenv("TS_PORT", "8000")))
+# PORT sans préfixe est la convention des hébergeurs de conteneurs (Hugging Face
+# Spaces, Cloud Run, Render) : ils imposent le port par l'environnement et ne
+# connaissent pas TS_PORT. TS_PORT reste prioritaire pour le poste de travail.
+TS_PORT <- suppressWarnings(as.integer(Sys.getenv("TS_PORT", Sys.getenv("PORT", "8000"))))
 if (is.na(TS_PORT)) TS_PORT <- 8000L
 
 message("ISSEA Time Series Studio, backend démarré sur http://localhost:", TS_PORT)

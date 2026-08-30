@@ -15,6 +15,7 @@
    ========================================================================== */
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { useTranslation } from 'react-i18next'
 import { ShieldCheck } from 'lucide-react'
 import PageShell from '../../components/shell/PageShell.jsx'
 import ContextBanner from '../../components/shared/ContextBanner.jsx'
@@ -31,6 +32,7 @@ import FormatsPanel from '../../components/report/FormatsPanel.jsx'
 import reportInfo from '../../content/reportInfo.js'
 
 export default function Report() {
+  const { t } = useTranslation('report')
   const { sid, refresh } = useJourney()
   const step = findStepById('report')
   const toast = useToast()
@@ -56,7 +58,7 @@ export default function Report() {
   const load = useCallback(async () => {
     if (!sid) {
       setLoading(false)
-      setLoadError("Aucune session active : importez d'abord vos données.")
+      setLoadError(t('error.noSession'))
       return
     }
     setLoading(true)
@@ -73,11 +75,11 @@ export default function Report() {
       setIncluded(next)
       if (pv?.title_fr) setTitle(pv.title_fr)
     } catch (e) {
-      setLoadError(e?.message || "Le plan du rapport n'a pas pu être chargé.")
+      setLoadError(e?.message || t('error.loadFailed'))
     } finally {
       setLoading(false)
     }
-  }, [sid])
+  }, [sid, t])
 
   useEffect(() => {
     load()
@@ -116,17 +118,17 @@ export default function Report() {
           ...prev,
           [format]: { token: res.token, filename: res.filename, size_bytes: res.size_bytes },
         }))
-        toast.show(`Rapport prêt : ${res.filename} (${res.n_sections} section(s)).`, {
+        toast.show(t('toast.ready', { filename: res.filename, count: res.n_sections ?? 0 }), {
           tone: 'success',
         })
         refresh?.()
       } catch (e) {
-        setBuildError(e?.message || 'La génération du rapport a échoué.')
+        setBuildError(e?.message || t('error.buildFailed'))
       } finally {
         setBuilding(null)
       }
     },
-    [sid, sections, included, title, author, toast, refresh],
+    [sid, sections, included, title, author, toast, refresh, t],
   )
 
   const download = useCallback(
@@ -145,12 +147,12 @@ export default function Report() {
         a.click()
         a.remove()
       } catch (e) {
-        setBuildError(e?.message || 'Le téléchargement a échoué.')
+        setBuildError(e?.message || t('error.downloadFailed'))
       } finally {
         setDownloading(null)
       }
     },
-    [results, sid],
+    [results, sid, t],
   )
 
   const findings = useMemo(() => {
@@ -165,42 +167,39 @@ export default function Report() {
        faire (l'analyse dynamique sur une série unique, par exemple). */
     const applicable = sections.length - na
     /* StepSummary attend des constats {text, tone}, pas des chaînes. */
+    /* Les fragments « partielle(s) » et « non couverte(s) » sont des clés à
+       part et non une interpolation de phrase : le français accorde le nom et
+       l'anglais non, un gabarit partagé produirait une phrase fausse. */
     const out = [
       {
         tone: absent > 0 ? 'warning' : 'neutral',
-        text: `Le parcours couvre ${done} section(s) sur ${applicable} applicable(s)${
-          partial > 0 ? `, ${partial} restant partielle(s)` : ''
-        }${absent > 0 ? ` et ${absent} non couverte(s)` : ''}.`,
+        text: t('summary.coverage', {
+          done,
+          applicable,
+          partial: partial > 0 ? t('summary.coveragePartial', { count: partial }) : '',
+          absent: absent > 0 ? t('summary.coverageAbsent', { count: absent }) : '',
+        }),
       },
-      {
-        tone: 'neutral',
-        text: 'Chaque chiffre du rapport provient des calculs déjà effectués : le document ne relance aucune estimation.',
-      },
+      { tone: 'neutral', text: t('summary.noRecompute') },
     ]
     if (absent > 0) {
-      out.push({
-        tone: 'info',
-        text: 'Les sections non couvertes sont annoncées comme telles : un lecteur saura que rien n’a été omis par inadvertance.',
-      })
+      out.push({ tone: 'info', text: t('summary.absentAnnounced') })
     }
     if (na > 0) {
-      out.push({
-        tone: 'info',
-        text: `${na} section(s) sont sans objet pour cette analyse : elles sont signalées comme telles, et non comptées comme des lacunes.`,
-      })
+      out.push({ tone: 'info', text: t('summary.na', { count: na }) })
     }
     return out
-  }, [preview, sections])
+  }, [preview, sections, t])
 
   return (
     <PageShell
-      title={step?.label ?? 'Rapport'}
-      question={step?.question ?? "Comment restituer honnêtement ce que j'ai trouvé ?"}
-      eyebrow={`Étape ${step?.num ?? 9} / 9`}
+      title={step?.label}
+      question={step?.question}
+      eyebrow={t('common:step.ofNine', { num: step?.num ?? 9 })}
       description={
         preview?.dataset_fr
-          ? `${preview.dataset_fr}. Le rapport est généré à partir de la mémoire d'analyse : constats, transformations, tests, modèles retenus, et les décisions qui y ont mené.`
-          : "Le rapport est généré à partir de la mémoire d'analyse : constats, transformations, tests, modèles retenus, et les décisions qui y ont mené."
+          ? t('page.descriptionWithDataset', { dataset: preview.dataset_fr })
+          : t('page.description')
       }
     >
       <ContextBanner />
@@ -212,7 +211,7 @@ export default function Report() {
         </div>
       ) : loadError ? (
         <div className="mt-6">
-          <Alert tone="warning" title="Rapport indisponible">
+          <Alert tone="warning" title={t('error.unavailable')}>
             {loadError}
           </Alert>
         </div>
@@ -220,7 +219,7 @@ export default function Report() {
         <>
           {gaps.length > 0 && (
             <div className="mt-6">
-              <Alert tone="info" title="Rapport partiel">
+              <Alert tone="info" title={t('gaps.title')}>
                 {gaps.join(' ')}
               </Alert>
             </div>
@@ -246,12 +245,10 @@ export default function Report() {
 
             <div className="space-y-5">
               {nIncluded === 0 && (
-                <Alert tone="warning">
-                  Sélectionnez au moins une section : un rapport vide n’aurait rien à restituer.
-                </Alert>
+                <Alert tone="warning">{t('noSection')}</Alert>
               )}
               {buildError && (
-                <Alert tone="danger" title="Génération impossible" onClose={() => setBuildError(null)}>
+                <Alert tone="danger" title={t('error.buildTitle')} onClose={() => setBuildError(null)}>
                   {buildError}
                 </Alert>
               )}
@@ -275,13 +272,10 @@ export default function Report() {
                     </span>
                     <div className="min-w-0">
                       <div className="flex items-center gap-2">
-                        <h3 className="text-[14px] font-semibold text-fg">Ce qui rend ce rapport crédible</h3>
+                        <h3 className="text-[14px] font-semibold text-fg">{t('credible.title')}</h3>
                         <InfoPopover entry={reportInfo.limites} />
                       </div>
-                      <p className="text-[13px] text-muted leading-relaxed mt-1">
-                        Le rapport retrace aussi vos décisions et les limites de l’analyse. Un travail qui
-                        énonce ses réserves se discute ; un travail qui les tait se soupçonne.
-                      </p>
+                      <p className="text-[13px] text-muted leading-relaxed mt-1">{t('credible.text')}</p>
                     </div>
                   </div>
                 </CardBody>
@@ -292,13 +286,13 @@ export default function Report() {
           <div className="mt-8 grid grid-cols-1 lg:grid-cols-2 gap-5 items-start">
             <div className="space-y-3">
               <div className="flex items-center gap-2">
-                <h3 className="text-[14px] font-semibold text-fg">L’analyse en quelques lignes</h3>
+                <h3 className="text-[14px] font-semibold text-fg">{t('summary.heading')}</h3>
                 <InfoPopover entry={reportInfo.derive} />
               </div>
               <StepSummary
-                title="Résumé du parcours"
+                title={t('summary.title')}
                 findings={findings}
-                rationale="Le rapport est le témoin du parcours, pas une seconde analyse : il restitue ce qui a été établi, dans l’état où cela a été établi."
+                rationale={t('summary.rationale')}
               />
             </div>
             {/* `step` est déjà passé par les autres étapes ; P10 le consommera

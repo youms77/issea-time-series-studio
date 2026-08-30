@@ -12,6 +12,7 @@
    repoussait le tableau des résultats vers le bas de la carte.
    ========================================================================== */
 
+import { useTranslation } from 'react-i18next'
 import { GitBranch, Play } from 'lucide-react'
 import { Card, CardBody, CardHeader, Button, Alert, Badge, cn } from '../shared/ui.jsx'
 import InfoPopover from '../shared/InfoPopover.jsx'
@@ -22,6 +23,7 @@ import { asArray, fmtP } from '../econometrics/util.js'
 export default function GrangerSection({
   onRun, result, loading, error, selectedPair, onSelectPair, pairResult, pairLoading,
 }) {
+  const { t } = useTranslation('dynamics')
   const cells = asArray(result?.cells)
   const vars = asArray(result?.variables)
   const varLabels = asArray(result?.variable_labels)
@@ -29,29 +31,26 @@ export default function GrangerSection({
 
   return (
     <Card>
-      <CardHeader aside={result && <Badge tone="neutral">{result.n_significant} / {result.n_tests} significatives</Badge>}>
+      <CardHeader aside={result && <Badge tone="neutral">{t('granger.significantBadge', { significant: result.n_significant, total: result.n_tests })}</Badge>}>
         <span className="inline-flex items-center gap-2">
           <GitBranch size={14} strokeWidth={1.9} className="text-accent" />
-          Causalité de Granger
+          {t('granger.title')}
           <InfoPopover entry={dynamicsInfo.granger} />
           <InfoPopover
             tone="warning"
-            title="Précédence prédictive n'est pas causalité structurelle"
-            body={[
-              "Ce test dit seulement que le passé d'une variable aide à prévoir l'autre. Il ne démontre aucun mécanisme.",
-              "Une troisième variable omise, ou une anticipation des agents, produit exactement le même résultat : la précédence dans le temps ne suffit jamais à établir une causalité.",
-            ].join('\n')}
+            title={t('granger.cautionTitle')}
+            body={[t('granger.cautionBody1'), t('granger.cautionBody2')].join('\n')}
           />
         </span>
       </CardHeader>
 
       <CardBody className="space-y-4">
-        <Button icon={Play} loading={loading} onClick={onRun}>Tester toutes les paires</Button>
+        <Button icon={Play} loading={loading} onClick={onRun}>{t('granger.run')}</Button>
 
-        {error && <Alert tone="danger" title="Calcul impossible">{error}</Alert>}
+        {error && <Alert tone="danger" title={t('granger.errorTitle')}>{error}</Alert>}
 
         {result?.toda_yamamoto && (
-          <Alert tone="info" title="Procédure adaptée aux variables non stationnaires">
+          <Alert tone="info" title={t('granger.todaTitle')}>
             <span className="inline-flex items-start gap-1.5">
               <span>{result.method_fr}</span>
               <InfoPopover entry={dynamicsInfo.toda_yamamoto} />
@@ -61,16 +60,14 @@ export default function GrangerSection({
 
         {cells.length > 0 && (
           <div className="space-y-2">
-            <h4 className="text-[13px] font-semibold text-fg">Tableau croisé</h4>
+            <h4 className="text-[13px] font-semibold text-fg">{t('granger.tableTitle')}</h4>
             <div className="overflow-x-auto">
               <table className="w-full border-collapse text-[12.5px]">
-                <caption className="sr-only">
-                  Causalité de Granger : chaque cellule teste si la variable en ligne précède celle en colonne.
-                </caption>
+                <caption className="sr-only">{t('granger.tableCaption')}</caption>
                 <thead>
                   <tr>
                     <th scope="col" className="text-left font-medium text-subtle px-3 py-2 border-b border-border">
-                      Cause présumée ↓ / Expliquée →
+                      {t('granger.colHeader')}
                     </th>
                     {vars.map((v, i) => (
                       <th key={v} scope="col"
@@ -92,7 +89,7 @@ export default function GrangerSection({
                         if (!c) {
                           return (
                             <td key={effect} className="px-3 py-2 border-b border-border text-subtle text-center"
-                                aria-label="Sans objet">—</td>
+                                aria-label={t('granger.notApplicable')}>—</td>
                           )
                         }
                         const isSel = selectedPair?.cause === cause && selectedPair?.effect === effect
@@ -110,7 +107,7 @@ export default function GrangerSection({
                               )}
                             >
                               <Badge tone={c.reject ? 'success' : 'neutral'}>
-                                {c.reject ? 'Oui' : 'Non'}
+                                {c.reject ? t('granger.yes') : t('granger.no')}
                               </Badge>
                               <span className="font-mono tabular-nums text-[11.5px] text-subtle">
                                 p = {fmtP(c.p_value)}
@@ -125,13 +122,12 @@ export default function GrangerSection({
               </table>
             </div>
             <p className="text-[11.5px] text-subtle leading-snug">
-              « Oui » = H0 rejetée au seuil de 5 % : le passé de la variable en ligne aide à prévoir celle en
-              colonne. Cliquez une cellule pour le détail du test. {result.summary_fr}
+              {t('granger.tableNote')} {result.summary_fr}
             </p>
           </div>
         )}
 
-        {pairLoading && <p className="text-[12.5px] text-muted">Test en cours…</p>}
+        {pairLoading && <p className="text-[12.5px] text-muted">{t('granger.testRunning')}</p>}
         {pairResult && !pairLoading && (
           <TestCard
             name={pairResult.test_card?.label_fr}

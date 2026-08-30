@@ -26,13 +26,13 @@
   if (is.null(sid) || !session_exists(sid)) {
     res$status <- 404
     return(list(err = list(error = TRUE,
-      message_fr = "Session introuvable ou expirée. Importez de nouveau vos données.")))
+      message_fr = tr_("econ_h_session_expired"))))
   }
   sp <- stationarity_prepared(sid)
   if (is.null(sp)) {
     res$status <- 400
     return(list(err = list(error = TRUE,
-      message_fr = "Aucune série préparée : terminez d'abord la Préparation puis la Stationnarisation avant de modéliser.")))
+      message_fr = tr_("econ_h_no_prepared"))))
   }
   series <- NULL
   if (need_series) {
@@ -41,8 +41,8 @@
     if (length(series) == 0 || length(bad) > 0) {
       res$status <- 400
       return(list(err = list(error = TRUE,
-        message_fr = if (length(series) == 0) "Aucune série sélectionnée."
-                     else sprintf("Série(s) invalide(s) : %s.", paste(bad, collapse = ", ")))))
+        message_fr = if (length(series) == 0) tr_("econ_h_no_series_selected")
+                     else tr_("econ_h_invalid_series", paste(bad, collapse = ", ")))))
     }
   }
   list(sid = sid, sp = sp, series = series)
@@ -61,9 +61,9 @@ runs_get <- function(sid, run_id) store_get(sid, runs_key(run_id))
 econ_returns <- function(v, dates) {
   v <- fill_internal_na(as.numeric(v))
   if (all(is.finite(v)) && all(v > 0)) {
-    r <- diff(log(v)); lab <- "rendements = Δlog(série préparée)"
+    r <- diff(log(v)); lab <- tr_("econ_h_scale_returns_log")
   } else {
-    r <- diff(v); lab <- "rendements = Δ(série préparée) [série non strictement positive : log impossible]"
+    r <- diff(v); lab <- tr_("econ_h_scale_returns_diff")
   }
   list(values = as.numeric(r), dates = dates[-1L], scale_fr = lab)
 }
@@ -75,17 +75,16 @@ econ_returns <- function(v, dates) {
 #' eux-mêmes tendance/différenciation).
 econ_scale <- function(sid, sp, model_id, series1, res) {
   level <- list(values = fill_internal_na(sp_vector(sp, series1)), dates = sp$dates,
-                scale_fr = "série préparée de niveau")
+                scale_fr = tr_("econ_h_scale_level"))
   if (model_id %in% c("ar", "ma", "arma", "markov_switching")) {
     stat <- stationary_get(sid, series1)
     if (is.null(stat)) {
       res$status <- 400
-      return(list(err = list(error = TRUE, message_fr = sprintf(
-        "La série stationnarisée de « %s » est introuvable : repassez par la Stationnarisation (volet ④) avant d'estimer ce modèle, qui exige une série stationnaire.",
-        sp_label(sp, series1)))))
+      return(list(err = list(error = TRUE,
+        message_fr = tr_("econ_h_stationary_missing", sp_label(sp, series1)))))
     }
     return(list(values = as.numeric(stat$values), dates = stat$dates,
-                scale_fr = "série stationnarisée (étape 4)"))
+                scale_fr = tr_("econ_h_scale_stationary")))
   }
   if (model_id %in% c("arch", "garch", "egarch", "tgarch", "igarch")) {
     r <- econ_returns(sp_vector(sp, series1), sp$dates)
@@ -201,7 +200,10 @@ half_life_from_roots <- function(ar) {
 econ_fit <- function(sid, sp, model_id, series, params, include_ids, res) {
   m <- registry_find(model_id)
   if (is.null(m)) { res$status <- 400
-    return(list(err = list(error = TRUE, message_fr = "Modèle inconnu."))) }
+    return(list(err = list(error = TRUE, message_fr = tr_("econ_h_unknown_model")))) }
+  # Le registre est la source FRANÇAISE : sans cette localisation, le NOM du modèle
+  # repartait en français dans la réponse d'estimation et dans le journal.
+  m <- model_localize(m)
   av <- model_availability(m)
   if (!isTRUE(av$available)) { res$status <- 400
     return(list(err = list(error = TRUE, message_fr = av$unavailable_reason_fr))) }
@@ -226,9 +228,9 @@ econ_fit <- function(sid, sp, model_id, series, params, include_ids, res) {
     # ARIMA(0,0,0) portant le nom du modèle demandé. Un refus explicite vaut
     # infiniment mieux qu'un résultat faux qui a l'air juste.
     else list(err = list(error = TRUE, message_fr = sprintf(
-      "« %s » figure au registre mais aucune procédure d'estimation ne lui est encore associée sur ce serveur. Choisissez un autre modèle.", m$label_fr)))
+      tr_("econ_h_no_procedure", m$label_fr))))
   }, error = function(e) list(err = list(error = TRUE, message_fr = sprintf(
-    "L'estimation de « %s » a échoué : %s", m$label_fr, conditionMessage(e)))))
+    tr_("econ_h_fit_failed", m$label_fr, conditionMessage(e))))))
 
   if (!is.null(out$err)) { if (is.null(res$status) || res$status < 400) res$status <- 400; return(out) }
   out$model_id <- model_id; out$label_fr <- m$label_fr; out$module <- fam
@@ -293,8 +295,8 @@ econ_fit_arima_family <- function(sid, sp, model_id, series, params, include_ids
        # régresseurs du modèle, comme il est censé le faire.
        xreg_matrix = xr$matrix,
        n_obs = length(y), spec_fr = spec_fr,
-       note_fr = sprintf("Estimé sur la %s (%d points).%s", sc$scale_fr, length(y),
-                         if (length(xr$dropped) > 0) sprintf(" %d indicatrice(s) hors fenêtre écartée(s).", length(xr$dropped)) else ""))
+       note_fr = tr_("econ_h_note_estimated_on", sc$scale_fr, length(y),
+                     if (length(xr$dropped) > 0) tr_("econ_h_note_dropped", length(xr$dropped)) else ""))
 }
 
 forecast_arma_label <- function(fit) {
@@ -322,16 +324,16 @@ econ_fit_regdummies <- function(sid, sp, series, params, include_ids, res) {
   fml <- stats::as.formula(paste("y ~", if (length(terms)) paste(terms, collapse = " + ") else "1"))
   fit <- stats::lm(fml, data = df)
   list(object = fit, is_var = FALSE, is_garch = FALSE, residual_kind = "lm",
-       scale_fr = "série préparée de niveau", dates = sp$dates, observed = v,
+       scale_fr = tr_("econ_h_scale_level"), dates = sp$dates, observed = v,
        fitted = as.numeric(stats::fitted(fit)), coefs = coef_table_lm(fit),
        criteria = list(aic = stats::AIC(fit), aicc = NA_real_, bic = stats::BIC(fit),
                        loglik = as.numeric(stats::logLik(fit)),
                        sigma2 = summary(fit)$sigma^2),
        extras = list(adj_r2 = summary(fit)$adj.r.squared, degree = deg),
        xreg = list(ids = xr$ids, labels = xr$labels, dropped = xr$dropped),
-       n_obs = n, spec_fr = sprintf("MCO : tendance degré %d%s", deg,
-         if ("saison" %in% terms) " + indicatrices saisonnières" else ""),
-       note_fr = "Modèle déterministe estimé par moindres carrés ordinaires.")
+       n_obs = n, spec_fr = tr_("econ_h_spec_ols_trend", deg,
+         if ("saison" %in% terms) tr_("econ_h_spec_seasonal_dummies") else ""),
+       note_fr = tr_("econ_h_note_deterministic"))
 }
 
 # ---- Moyenne mobile (lissage descriptif) -------------------------------------
@@ -342,12 +344,12 @@ econ_fit_ma_smooth <- function(sid, sp, series, params, res) {
   resid <- v - sm
   list(object = list(order = ord, smoothed = sm), is_var = FALSE, is_garch = FALSE,
        residual_kind = "smooth",
-       scale_fr = "série préparée de niveau", dates = sp$dates, observed = v, fitted = sm,
+       scale_fr = tr_("econ_h_scale_level"), dates = sp$dates, observed = v, fitted = sm,
        coefs = list(), criteria = list(aic = NA_real_, aicc = NA_real_, bic = NA_real_,
          loglik = NA_real_, sigma2 = stats::var(resid, na.rm = TRUE)),
        extras = list(order = ord), xreg = list(ids = character(0), labels = character(0), dropped = character(0)),
-       n_obs = n, spec_fr = sprintf("Moyenne mobile centrée d'ordre %d", ord),
-       note_fr = "Lissage descriptif (pas un modèle prédictif) : sert de repère de tendance-cycle.")
+       n_obs = n, spec_fr = tr_("econ_h_spec_ma", ord),
+       note_fr = tr_("econ_h_note_ma"))
 }
 
 # ---- Lissage exponentiel : SES / Holt / Holt-Winters / ETS -------------------
@@ -360,10 +362,10 @@ econ_fit_ets <- function(sid, sp, model_id, series, params, res) {
   } else if (model_id == "holt") {
     fit <- forecast::holt(y_ts, damped = isTRUE(params$damped %||% FALSE),
                           alpha = num_or_null(params$alpha), beta = num_or_null(params$beta))$model
-    spec_fr <- if (isTRUE(params$damped)) "Holt à tendance amortie" else "Holt (tendance linéaire)"
+    spec_fr <- if (isTRUE(params$damped)) tr_("econ_h_spec_holt_damped") else tr_("econ_h_spec_holt")
   } else if (model_id == "holt_winters") {
     if (period < 2L) { res$status <- 400
-      return(list(err = list(error = TRUE, message_fr = "Holt-Winters exige une série saisonnière (période ≥ 2)."))) }
+      return(list(err = list(error = TRUE, message_fr = tr_("econ_h_hw_needs_seasonal")))) }
     seas <- if (identical(params$seasonal, "multiplicative")) "multiplicative" else "additive"
     fit <- forecast::hw(y_ts, seasonal = seas, damped = isTRUE(params$damped %||% FALSE))$model
     spec_fr <- sprintf("Holt-Winters %s", seas)
@@ -377,7 +379,7 @@ econ_fit_ets <- function(sid, sp, model_id, series, params, res) {
   par <- fit$par
   coefs <- lapply(names(par), function(nm) .coef_row(nm, par[[nm]], NA_real_))
   list(object = fit, is_var = FALSE, is_garch = FALSE, residual_kind = "ets",
-       scale_fr = "série préparée de niveau", dates = sp$dates, observed = as.numeric(v),
+       scale_fr = tr_("econ_h_scale_level"), dates = sp$dates, observed = as.numeric(v),
        fitted = fitted_vals, coefs = coefs,
        criteria = list(aic = fit$aic %||% NA_real_, aicc = fit$aicc %||% NA_real_,
                        bic = fit$bic %||% NA_real_, loglik = fit$loglik %||% NA_real_,
@@ -385,7 +387,7 @@ econ_fit_ets <- function(sid, sp, model_id, series, params, res) {
        extras = list(method = fit$method %||% spec_fr),
        xreg = list(ids = character(0), labels = character(0), dropped = character(0)),
        n_obs = length(v), spec_fr = spec_fr,
-       note_fr = "Lissage exponentiel : le modèle gère lui-même tendance et saison (série de niveau).")
+       note_fr = tr_("econ_h_note_smoothing"))
 }
 num_or_null <- function(x) { v <- suppressWarnings(as.numeric(x %||% NA)); if (is.finite(v)) v else NULL }
 
@@ -405,7 +407,7 @@ econ_fit_prophet <- function(sid, sp, series, params, res) {
   v <- fill_internal_na(sp_vector(sp, s))
   dts <- as.Date(sp$dates)
   if (length(dts) != length(v) || anyNA(dts)) { res$status <- 400
-    return(list(err = list(error = TRUE, message_fr = "Prophet exige des dates exploitables : le calendrier de cette série n'a pas pu être lu."))) }
+    return(list(err = list(error = TRUE, message_fr = tr_("econ_h_prophet_dates")))) }
 
   yearly <- isTRUE(params$yearly %||% TRUE)
   weekly <- isTRUE(params$weekly %||% FALSE)
@@ -425,13 +427,13 @@ econ_fit_prophet <- function(sid, sp, series, params, res) {
   comp <- function(nm) if (!is.null(pred[[nm]])) diff(range(as.numeric(pred[[nm]]), na.rm = TRUE)) else NA_real_
   coefs <- Filter(Negate(is.null), list(
     .coef_row("changepoints", length(fit$changepoints %||% numeric(0)), NA_real_, "points de rupture de tendance"),
-    if (yearly) .coef_row("yearly", comp("yearly"), NA_real_, "amplitude de la saisonnalité annuelle"),
-    if (weekly) .coef_row("weekly", comp("weekly"), NA_real_, "amplitude de la saisonnalité hebdomadaire"),
+    if (yearly) .coef_row("yearly", comp("yearly"), NA_real_, tr_("econ_h_prophet_yearly")),
+    if (weekly) .coef_row("weekly", comp("weekly"), NA_real_, tr_("econ_h_prophet_weekly")),
     .coef_row("trend", comp("trend"), NA_real_, "amplitude de la tendance")))
 
   seas_fr <- paste(c(if (yearly) "annuelle", if (weekly) "hebdomadaire"), collapse = " + ")
   list(object = fit, is_var = FALSE, is_garch = FALSE, residual_kind = "prophet",
-       scale_fr = "série préparée de niveau", dates = sp$dates, observed = as.numeric(v),
+       scale_fr = tr_("econ_h_scale_level"), dates = sp$dates, observed = as.numeric(v),
        fitted = fitted_vals, coefs = coefs,
        criteria = list(aic = NA_real_, aicc = NA_real_, bic = NA_real_,
                        loglik = NA_real_,
@@ -439,10 +441,10 @@ econ_fit_prophet <- function(sid, sp, series, params, res) {
        extras = list(n_changepoints = length(fit$changepoints %||% numeric(0))),
        xreg = list(ids = character(0), labels = character(0), dropped = character(0)),
        n_obs = length(v),
-       spec_fr = sprintf("Prophet · saisonnalité %s · souplesse de tendance %s",
-                         if (nzchar(seas_fr)) seas_fr else "désactivée",
+       spec_fr = tr_("econ_h_spec_prophet",
+                     if (nzchar(seas_fr)) seas_fr else tr_("econ_h_prophet_disabled"),
                          format(cps, trim = TRUE)),
-       note_fr = "Prophet n'expose ni vraisemblance ni critère d'information : AIC et BIC restent vides. Sa comparaison honnête avec les autres familles a lieu à l'étape 7, sur le jeu de test.")
+       note_fr = tr_("econ_h_note_prophet"))
 }
 
 # ---- Volatilité (rugarch) ----------------------------------------------------
@@ -462,7 +464,7 @@ econ_fit_garch <- function(sid, sp, model_id, series, params, res) {
     distribution.model = dist)
   fit <- rugarch::ugarchfit(spec, y, solver = "hybrid")
   if (fit@fit$convergence != 0)
-    stop("le solveur n'a pas convergé (essayez un ordre plus faible ou une autre loi d'innovations)")
+    stop(tr_("econ_h_solver_failed"))
   mc <- fit@fit$matcoef
   coefs <- lapply(seq_len(nrow(mc)), function(i) list(
     term = rownames(mc)[i], term_fr = garch_term_fr(rownames(mc)[i]),
@@ -485,13 +487,15 @@ econ_fit_garch <- function(sid, sp, model_id, series, params, res) {
                      model = vmodel, order = gorder, distribution = dist),
        xreg = list(ids = character(0), labels = character(0), dropped = character(0)),
        n_obs = length(y), spec_fr = sprintf("%s(%d,%d), innovations %s", vmodel, gorder[1], gorder[2], dist),
-       note_fr = sprintf("Estimé sur les %s (%d points). Persistance α+β = %s.",
+       note_fr = tr_("econ_h_note_garch",
                          r$scale_fr, length(y), if (is.finite(persistence)) formatC(persistence, digits = 4, format = "f") else "n.d."))
 }
 garch_term_fr <- function(nm) {
-  fr <- c(mu = "moyenne (μ)", omega = "constante (ω)", alpha1 = "ARCH (α₁)", alpha2 = "ARCH (α₂)",
-          beta1 = "GARCH (β₁)", beta2 = "GARCH (β₂)", gamma1 = "levier (γ₁)", gamma2 = "levier (γ₂)",
-          shape = "degrés de liberté (ν)", skew = "asymétrie (ξ)")
+  fr <- c(mu = tr_("econ_h_coef_mu"), omega = tr_("econ_h_coef_omega"),
+          alpha1 = tr_("econ_h_coef_alpha1"), alpha2 = tr_("econ_h_coef_alpha2"),
+          beta1 = tr_("econ_h_coef_beta1"), beta2 = tr_("econ_h_coef_beta2"),
+          gamma1 = tr_("econ_h_coef_gamma1"), gamma2 = tr_("econ_h_coef_gamma2"),
+          shape = tr_("econ_h_coef_shape"), skew = tr_("econ_h_coef_skew"))
   unname(fr[nm]) %||% nm
 }
 
@@ -505,7 +509,7 @@ econ_multivar_matrix <- function(sp, series) {
 
 econ_fit_multivar <- function(sid, sp, model_id, series, params, res) {
   if (length(series) < 2) { res$status <- 400
-    return(list(err = list(error = TRUE, message_fr = "Ce modèle multivarié exige au moins 2 séries."))) }
+    return(list(err = list(error = TRUE, message_fr = tr_("econ_h_needs_two_series")))) }
   mm <- econ_multivar_matrix(sp, series); M <- mm$matrix
   labels <- vapply(series, function(s) sp_label(sp, s), character(1))
   gi <- function(nm, d) { v <- suppressWarnings(as.integer(params[[nm]] %||% d)); if (is.na(v)) d else v }
@@ -534,7 +538,7 @@ econ_fit_multivar <- function(sid, sp, model_id, series, params, res) {
     obs_used <- data[(p + 1L):nrow(data), , drop = FALSE]
     ll <- as.numeric(stats::logLik(fit))
     list(object = fit, is_var = TRUE, is_garch = FALSE, residual_kind = "var",
-         scale_fr = if (diff_ord > 0) sprintf("séries préparées, différenciées %d fois", diff_ord) else "séries préparées de niveau",
+         scale_fr = if (diff_ord > 0) tr_("econ_h_scale_diff_multi", diff_ord) else tr_("econ_h_scale_level_multi"),
          multivariate = TRUE, series = series, labels = labels,
          dates = dates[(p + 1L):length(dates)],
          observed_matrix = obs_used, fitted_matrix = fitted_m,
@@ -545,10 +549,10 @@ econ_fit_multivar <- function(sid, sp, model_id, series, params, res) {
                        roots_re = as.numeric(Re(roots_c)), roots_im = as.numeric(Im(roots_c)),
                        p = p, type = type, diff = diff_ord),
          xreg = list(ids = character(0), labels = character(0), dropped = character(0)),
-         n_obs = nrow(obs_used), spec_fr = sprintf("VAR(%d), termes : %s%s", p, type,
-           if (diff_ord > 0) sprintf(", séries différenciées d=%d", diff_ord) else ""),
-         note_fr = sprintf("VAR à %d variables. Racines de stabilité toutes %s 1.",
-                           length(series), if (all(roots < 1)) "<" else "≥ (INSTABLE)"))
+         n_obs = nrow(obs_used), spec_fr = tr_("econ_h_spec_var", p, type,
+           if (diff_ord > 0) tr_("econ_h_spec_var_diff", diff_ord) else ""),
+         note_fr = tr_("econ_h_note_var",
+                           length(series), if (all(roots < 1)) "<" else tr_("econ_h_roots_unstable")))
   } else if (model_id == "vecm") {
     K <- gi("K", 2L); ecdet <- as.character(params$ecdet %||% "const")[1]; r <- gi("r", 1L)
     colnames(M) <- make.names(series, unique = TRUE)
@@ -564,7 +568,7 @@ econ_fit_multivar <- function(sid, sp, model_id, series, params, res) {
     coefs_ecm <- coef_table_lm_like(vr$rlm)
     list(object = list(ca_jo = jo, cajorls = vr), is_var = TRUE, is_garch = FALSE,
          residual_kind = "vecm", multivariate = TRUE, series = series, labels = labels,
-         scale_fr = "séries préparées de niveau I(1)", dates = mm$dates,
+         scale_fr = tr_("econ_h_scale_i1"), dates = mm$dates,
          coefs = list(), criteria = list(aic = NA_real_, aicc = NA_real_, bic = NA_real_,
            loglik = NA_real_, sigma2 = NA_real_),
          extras = list(rank = r, ecdet = ecdet, K = max(2L, K),
@@ -574,7 +578,7 @@ econ_fit_multivar <- function(sid, sp, model_id, series, params, res) {
                        trace = clean_for_json(trace_tbl)),
          xreg = list(ids = character(0), labels = character(0), dropped = character(0)),
          n_obs = nrow(M), spec_fr = sprintf("VECM (Johansen), K=%d, rang r=%d, %s", max(2L, K), r, ecdet),
-         note_fr = sprintf("VECM à %d variables, %d relation(s) de cointégration normalisée(s).", length(series), r),
+         note_fr = tr_("econ_h_note_vecm", length(series), r),
          observed_matrix = NULL, fitted_matrix = NULL)
   } else {  # ardl_ecm
     p <- gi("p", 1L); q <- gi("q", 1L)
@@ -592,7 +596,7 @@ econ_fit_multivar <- function(sid, sp, model_id, series, params, res) {
     coefs <- coef_table_lm_like(fit)
     list(object = fit, is_var = FALSE, is_garch = FALSE, residual_kind = "lm",
          multivariate = TRUE, series = series, labels = labels,
-         scale_fr = "séries préparées de niveau (retards distribués)",
+         scale_fr = tr_("econ_h_scale_distributed"),
          dates = mm$dates[-(seq_len(max(p, q) + 1L))],
          observed = as.numeric(fit$model[[1]]), fitted = as.numeric(stats::fitted(fit)),
          coefs = coefs,
@@ -602,8 +606,8 @@ econ_fit_multivar <- function(sid, sp, model_id, series, params, res) {
                        dependent = dep, regressors = as.list(regs)),
          xreg = list(ids = character(0), labels = character(0), dropped = character(0)),
          n_obs = length(stats::fitted(fit)),
-         spec_fr = sprintf("ARDL(%d,%d) sous forme ECM, variable dépendante « %s »", p, q, sp_label(sp, dep)),
-         note_fr = "Forme à correction d'erreur (ECM). Test aux bornes de Pesaran à consulter dans les pré-tests.")
+         spec_fr = tr_("econ_h_spec_ardl", p, q, sp_label(sp, dep)),
+         note_fr = tr_("econ_h_note_ardl"))
   }
 }
 
@@ -636,7 +640,7 @@ econ_fit_markov <- function(sid, sp, series, params, res) {
   coef_mat <- mod@Coef
   coefs <- list()
   for (rg in seq_len(nrow(coef_mat))) for (cc in seq_len(ncol(coef_mat)))
-    coefs[[length(coefs) + 1L]] <- .coef_row(sprintf("régime %d : %s", rg, colnames(coef_mat)[cc]),
+    coefs[[length(coefs) + 1L]] <- .coef_row(tr_("econ_h_coef_regime", rg, colnames(coef_mat)[cc]),
                                              coef_mat[rg, cc], NA_real_)
   fitted_vals <- as.numeric(rowSums(smo * matrix(mod@model$fitted.values, nrow = nrow(smo), ncol = k, byrow = FALSE)))
   list(object = mod, is_var = FALSE, is_garch = FALSE, residual_kind = "markov",
@@ -652,9 +656,9 @@ econ_fit_markov <- function(sid, sp, series, params, res) {
                      regime_sd = as.numeric(mod@std),
                      smoothed_prob = lapply(seq_len(ncol(smo)), function(j) as.numeric(smo[, j]))),
        xreg = list(ids = character(0), labels = character(0), dropped = character(0)),
-       n_obs = nrow(smo), spec_fr = sprintf("MS-AR : %d régimes, AR(%d)%s", k, p,
+       n_obs = nrow(smo), spec_fr = tr_("econ_h_spec_ms", k, p,
          if (sw_var) ", variance changeante" else ""),
-       note_fr = sprintf("Modèle à %d régimes markoviens estimé sur la %s.", k, sc$scale_fr))
+       note_fr = tr_("econ_h_note_ms", k, sc$scale_fr))
 }
 
 # ---- Espace-état structurel (KFAS) -------------------------------------------
@@ -688,20 +692,20 @@ econ_fit_statespace <- function(sid, sp, series, params, res) {
   fitted_vals <- as.numeric(fitted(kfs))
   Hval <- as.numeric(fit$model$H)
   Qdiag <- as.numeric(diag(matrix(fit$model$Q[,,1], nrow = dim(fit$model$Q)[1])))
-  coefs <- c(list(.coef_row("var. irrégulière (H)", Hval, NA_real_)),
-             lapply(seq_along(Qdiag), function(i) .coef_row(sprintf("var. état %d (Q)", i), Qdiag[i], NA_real_)))
+  coefs <- c(list(.coef_row(tr_("econ_h_coef_irregular"), Hval, NA_real_)),
+             lapply(seq_along(Qdiag), function(i) .coef_row(tr_("econ_h_coef_state", i), Qdiag[i], NA_real_)))
   list(object = list(fit = fit, kfs = kfs), is_var = FALSE, is_garch = FALSE, residual_kind = "statespace",
-       scale_fr = "série préparée de niveau", dates = sp$dates, observed = as.numeric(v),
+       scale_fr = tr_("econ_h_scale_level"), dates = sp$dates, observed = as.numeric(v),
        fitted = fitted_vals, coefs = coefs,
        criteria = list(aic = -2 * ll + 2 * ninit, aicc = NA_real_,
                        bic = -2 * ll + log(length(v)) * ninit, loglik = ll, sigma2 = Hval),
        extras = list(level_type = level, seasonal = use_seas,
                      smoothed_level = smoothed_level),
        xreg = list(ids = character(0), labels = character(0), dropped = character(0)),
-       n_obs = length(v), spec_fr = sprintf("Modèle structurel : %s%s",
-         if (identical(level, "local")) "niveau local" else "tendance locale linéaire",
+       n_obs = length(v), spec_fr = tr_("econ_h_spec_ss",
+         if (identical(level, "local")) tr_("econ_h_ss_local") else tr_("econ_h_ss_trend"),
          if (use_seas) " + saison" else ""),
-       note_fr = "Composantes inobservées estimées par filtre de Kalman (maximum de vraisemblance).")
+       note_fr = tr_("econ_h_note_ss"))
 }
 
 # ==============================================================================
@@ -883,33 +887,33 @@ normality_confirm <- function(x) {
   sw <- function() {
     t <- tryCatch(stats::shapiro.test(x), error = function(e) NULL)
     if (is.null(t)) return(NULL)
-    list(id = "shapiro_wilk", label_fr = "Shapiro-Wilk (confirmation de la normalité)",
+    list(id = "shapiro_wilk", label_fr = tr_("econ_h_sw_label"),
          stat = unname(t$statistic), stat_label = "W", p_value = unname(t$p.value),
-         h0_fr = "Les résidus proviennent d'une loi normale.",
-         h1_fr = "Ils n'en proviennent pas (forme de la distribution).",
-         why_fr = "Shapiro-Wilk compare les statistiques d'ordre des résidus à celles d'une loi normale : il regarde la FORME de la distribution, là où Jarque-Bera ne regarde que l'asymétrie et l'aplatissement.")
+         h0_fr = tr_("econ_h_normal_h0"),
+         h1_fr = tr_("econ_h_sw_h1"),
+         why_fr = tr_("econ_h_sw_why"))
   }
   if (n <= 50L) return(sw())
   if (n <= 5000L) {
     if (pkg_available("nortest")) {
       t <- tryCatch(nortest::ad.test(x), error = function(e) NULL)
       if (!is.null(t)) return(list(
-        id = "anderson_darling", label_fr = "Anderson-Darling (confirmation de la normalité)",
+        id = "anderson_darling", label_fr = tr_("econ_h_ad_label"),
         stat = unname(t$statistic), stat_label = "A²", p_value = unname(t$p.value),
-        h0_fr = "Les résidus proviennent d'une loi normale.",
-        h1_fr = "Ils n'en proviennent pas (écart concentré dans les queues).",
-        why_fr = "Anderson-Darling pondère les QUEUES de la distribution, la zone qui décide en économétrie : c'est là que se logent les événements rares dont dépendent les intervalles de prévision."))
+        h0_fr = tr_("econ_h_normal_h0"),
+        h1_fr = tr_("econ_h_ad_h1"),
+        why_fr = tr_("econ_h_ad_why")))
     }
     return(sw())   # repli base R, valable jusqu'à n = 5000
   }
   if (pkg_available("nortest")) {
     t <- tryCatch(nortest::lillie.test(x), error = function(e) NULL)
     if (!is.null(t)) return(list(
-      id = "lilliefors", label_fr = "Lilliefors (confirmation de la normalité)",
+      id = "lilliefors", label_fr = tr_("econ_h_lil_label"),
       stat = unname(t$statistic), stat_label = "D", p_value = unname(t$p.value),
-      h0_fr = "Les résidus proviennent d'une loi normale.",
-      h1_fr = "Ils n'en proviennent pas.",
-      why_fr = "Lilliefors est le Kolmogorov-Smirnov corrigé pour une moyenne et une variance estimées sur les données mêmes : la seule variante licite sur des résidus."))
+      h0_fr = tr_("econ_h_normal_h0"),
+      h1_fr = tr_("econ_h_lil_h1"),
+      why_fr = tr_("econ_h_lil_why")))
   }
   NULL
 }
@@ -940,19 +944,19 @@ homoscedasticity_confirm <- function(rec, resid_f, lag) {
       list(stat = stat, df = k, p_value = stats::pchisq(stat, df = k, lower.tail = FALSE))
     }, error = function(e) NULL)
     if (is.null(bp) || !is.finite(bp$p_value) || bp$df < 1L) return(NULL)
-    return(list(id = "breusch_pagan", label_fr = "Breusch-Pagan (confirmation de l'homoscédasticité)",
+    return(list(id = "breusch_pagan", label_fr = tr_("econ_h_bp_label"),
       stat = bp$stat, stat_label = "n·R²", p_value = bp$p_value,
-      h0_fr = "La variance des résidus ne dépend pas des variables du modèle.",
-      h1_fr = "Elle en dépend : hétéroscédasticité.",
-      why_fr = "Ce modèle EST une régression : on peut donc demander directement si sa variance résiduelle dépend de ses propres régresseurs (version studentisée de Koenker, robuste à la non-normalité)."))
+      h0_fr = tr_("econ_h_bp_h0"),
+      h1_fr = tr_("econ_h_bp_h1"),
+      why_fr = tr_("econ_h_bp_why")))
   }
   t <- tryCatch(stats::Box.test(resid_f^2, lag = lag, type = "Ljung-Box"), error = function(e) NULL)
   if (is.null(t)) return(NULL)
-  list(id = "mcleod_li", label_fr = "McLeod-Li (confirmation de l'homoscédasticité)",
+  list(id = "mcleod_li", label_fr = tr_("econ_h_ml_label"),
     stat = unname(t$statistic), stat_label = sprintf("Q²(%d)", lag), p_value = unname(t$p.value),
-    h0_fr = "Les résidus AU CARRÉ ne sont pas autocorrélés : variance stable.",
-    h1_fr = "Ils le sont : la volatilité se regroupe dans le temps.",
-    why_fr = "McLeod-Li applique le Ljung-Box aux résidus au carré : il cherche le même phénomène que l'ARCH-LM, mais sur plusieurs retards à la fois plutôt qu'en une régression auxiliaire.")
+    h0_fr = tr_("econ_h_ml_h0"),
+    h1_fr = tr_("econ_h_ml_h1"),
+    why_fr = tr_("econ_h_ml_why"))
 }
 
 #' Conseil concret déduit des retards où l'ACF des résidus sort de sa bande.
@@ -960,7 +964,7 @@ homoscedasticity_confirm <- function(rec, resid_f, lag) {
 #' plus qu'un « augmentez p ou q » qui laisse le lecteur devant un choix aveugle.
 acf_advice_fr <- function(ac, ci, period) {
   idx <- which(abs(ac) > ci)
-  if (length(idx) == 0) return("Aucun retard ne sort nettement de sa bande : l'autocorrélation détectée est diffuse. Regardez l'amplitude des pics plutôt que la seule p-value.")
+  if (length(idx) == 0) return(tr_("econ_h_acf_diffuse"))
   p <- as.integer(period)
   # Un pic saisonnier tombe rarement pile sur le multiple de la période : une
   # partie SARMA mal spécifiée laisse typiquement des pics de part et d'autre
@@ -968,30 +972,27 @@ acf_advice_fr <- function(ac, ci, period) {
   # saisonniers » enverrait chercher une rupture là où il manque un P ou un Q.
   near_seasonal <- if (p >= 2L) idx[abs(idx - round(idx / p) * p) <= 1L & idx >= p - 1L] else integer(0)
   short <- idx[idx <= 3L]
-  parts <- sprintf("L'ACF des résidus sort de sa bande %s.",
-                   if (length(idx) > 1) sprintf("aux retards %s", paste(idx, collapse = ", "))
-                   else sprintf("au retard %d", idx[1]))
+  parts <- tr_("econ_h_acf_out",
+               if (length(idx) > 1) tr_("econ_h_acf_at_lags", paste(idx, collapse = ", "))
+               else tr_("econ_h_acf_at_lag", idx[1]))
   if (length(near_seasonal) > 0) {
     exact <- near_seasonal[near_seasonal %% p == 0L]
     plural <- length(near_seasonal) > 1
-    sujet <- if (plural) sprintf("Les retards %s", paste(near_seasonal, collapse = ", "))
-             else sprintf("Le retard %d", near_seasonal[1])
+    sujet <- if (plural) tr_("econ_h_acf_subject_many", paste(near_seasonal, collapse = ", "))
+             else tr_("econ_h_acf_subject_one", near_seasonal[1])
     verbe <- if (length(exact) == length(near_seasonal)) {
-      sprintf(if (plural) "sont des multiples de la période (%d)" else "est un multiple de la période (%d)", p)
+      tr_(if (plural) "econ_h_acf_multiple_many" else "econ_h_acf_multiple_one", p)
     } else {
-      sprintf(if (plural) "se situent au voisinage de la période (%d)" else "se situe au voisinage de la période (%d)", p)
+      tr_(if (plural) "econ_h_acf_near_many" else "econ_h_acf_near_one", p)
     }
-    parts <- c(parts, sprintf(
-      "%s %s : c'est une signature SAISONNIÈRE. Augmentez P ou Q, ou passez à un SARIMA si le modèle n'en a pas.",
-      sujet, verbe))
+    parts <- c(parts, tr_("econ_h_acf_seasonal", sujet, verbe))
     if (length(exact) == 0)
-      parts <- c(parts, sprintf("Les pics encadrent le retard %d sans l'atteindre : c'est le motif typique d'une composante saisonnière MA insuffisante.", p))
+      parts <- c(parts, tr_("econ_h_acf_around", p))
   }
   if (length(short) > 0)
-    parts <- c(parts, sprintf("Un pic au retard %s appelle un ordre ORDINAIRE de plus : augmentez p (si la PACF tronque) ou q (si l'ACF tronque).",
-                              paste(short, collapse = " et ")))
+    parts <- c(parts, tr_("econ_h_acf_short", paste(short, collapse = " et ")))
   if (length(near_seasonal) == 0 && length(short) == 0)
-    parts <- c(parts, "Aucun de ces retards n'est court ni voisin de la période : une rupture ou un point atypique non traité est une cause plus probable qu'un ordre manquant. Repassez par les étapes 3 et 4 avant d'ajouter des paramètres.")
+    parts <- c(parts, tr_("econ_h_acf_neither"))
   paste(parts, collapse = " ")
 }
 
@@ -1008,8 +1009,8 @@ econ_run_svgs <- function(meta, model_id, mode = "light", w = 8, h = 3.6) {
   if (!is.null(obs) && is.numeric(obs) && !is.null(fit) &&
       length(fit) == length(obs) && length(obs) > 1) {
     df <- rbind(
-      data.frame(date = meta$dates, value = as.numeric(obs), serie = "Observé", stringsAsFactors = FALSE),
-      data.frame(date = meta$dates, value = as.numeric(fit), serie = "Ajusté", stringsAsFactors = FALSE))
+      data.frame(date = meta$dates, value = as.numeric(obs), serie = tr_("econ_plot_observed"), stringsAsFactors = FALSE),
+      data.frame(date = meta$dates, value = as.numeric(fit), serie = tr_("econ_plot_fitted"), stringsAsFactors = FALSE))
     df <- df[is.finite(df$value), , drop = FALSE]
     svgs$fitted_observed <- gg_render(plot_fitted_observed(df, mode), w, h, mode = mode)
   }
@@ -1017,9 +1018,9 @@ econ_run_svgs <- function(meta, model_id, mode = "light", w = 8, h = 3.6) {
     svgs$inverse_roots <- gg_render(plot_inverse_roots(meta$extras$inverse_roots, mode), w, h, mode = mode)
   }
   if (isTRUE(meta$is_garch) && !is.null(meta$sigma_t)) {
-    dfv <- data.frame(date = meta$dates, value = as.numeric(meta$sigma_t), serie = "Ajusté", stringsAsFactors = FALSE)
+    dfv <- data.frame(date = meta$dates, value = as.numeric(meta$sigma_t), serie = tr_("econ_plot_fitted"), stringsAsFactors = FALSE)
     svgs$volatility <- gg_render(plot_fitted_observed(
-      rbind(data.frame(date = meta$dates, value = abs(as.numeric(obs)), serie = "Observé", stringsAsFactors = FALSE),
+      rbind(data.frame(date = meta$dates, value = abs(as.numeric(obs)), serie = tr_("econ_plot_observed"), stringsAsFactors = FALSE),
             dfv), mode), w, h, mode = mode)
   }
   if (identical(model_id, "markov_switching") && !is.null(meta$extras$smoothed_prob)) {
@@ -1117,13 +1118,11 @@ econ_run_svgs <- function(meta, model_id, mode = "light", w = 8, h = 3.6) {
   pt_reject <- FALSE
   if (!is.null(pt)) {
     pv <- unname(pt$serial$p.value); pt_reject <- is.finite(pv) && pv < 0.05
-    add(.tc("portmanteau", sprintf("Portmanteau multivarié ajusté, %d retards", lp),
-      "Les résidus du système ne sont pas autocorrélés.",
-      "Il reste de l'autocorrélation dans les résidus du système.",
+    add(.tc("portmanteau", tr_("econ_h_mv_pt_label", lp),
+      tr_("econ_h_mv_serial_h0"),
+      tr_("econ_h_mv_serial_h1"),
       stat = unname(pt$serial$statistic), pvalue = pv, reject = pt_reject,
-      message_fr = if (pt_reject)
-        "Autocorrélation résiduelle : l'ordre de retard retenu ne suffit pas à épuiser la dynamique. Augmentez p." else
-        "Aucune autocorrélation résiduelle notable : l'ordre de retard retenu épuise la dynamique."))
+      message_fr = if (pt_reject) tr_("econ_h_mv_pt_reject") else tr_("econ_h_mv_pt_ok")))
   }
   # Cascade : le second test n'est lancé QUE si le primaire rejette.
   if (with_confirmation && pt_reject) {
@@ -1133,23 +1132,19 @@ econ_run_svgs <- function(meta, model_id, mode = "light", w = 8, h = 3.6) {
     es <- tryCatch(vars::serial.test(obj, lags.bg = lb, type = "ES"), error = function(e) NULL)
     if (!is.null(es)) {
       pv2 <- unname(es$serial$p.value)
-      add(.tc("serial_es", sprintf("LM de Breusch-Godfrey multivarié, version F d'Edgerton-Shukur (%d retards)", lb),
-        "Les résidus du système ne sont pas autocorrélés.",
-        "Il reste de l'autocorrélation dans les résidus du système.",
+      add(.tc("serial_es", tr_("econ_h_mv_es_label", lb),
+        tr_("econ_h_mv_serial_h0"),
+        tr_("econ_h_mv_serial_h1"),
         stat = unname(es$serial$statistic), pvalue = pv2,
         reject = is.finite(pv2) && pv2 < 0.05,
         role = "confirmation", parent_id = "portmanteau",
-        why_fr = paste0(
-          "Le Portmanteau rejette. La version F d'Edgerton-Shukur corrige la taille ",
-          "du test en petit échantillon, là où la version usuelle rejette trop souvent : ",
-          "elle mesure donc la SOLIDITÉ du rejet, elle ne l'annule pas."),
+        why_fr = tr_("econ_h_mv_es_why"),
         message_fr = if (is.finite(pv2) && pv2 < 0.05)
-          "Rejet CONFIRMÉ : l'autocorrélation résiduelle est réelle. Augmentez l'ordre de retard." else
-          "Les deux tests divergent : le rejet du Portmanteau tient peut-être à la taille de l'échantillon. À prendre comme une réserve."))
+          tr_("econ_h_mv_es_confirmed") else tr_("econ_h_mv_es_diverge")))
     } else {
-      add(.tc("serial_es", "Confirmation de l'autocorrélation", "—", "—", status = "ok",
+      add(.tc("serial_es", tr_("econ_h_mv_es_none_label"), "—", "—", status = "ok",
         role = "confirmation", parent_id = "portmanteau",
-        message_fr = "Aucun test de confirmation n'a pu être calculé sur ce système ; le rejet du Portmanteau reste seul."))
+        message_fr = tr_("econ_h_mv_es_none")))
     }
   }
 
@@ -1158,37 +1153,32 @@ econ_run_svgs <- function(meta, model_id, mode = "light", w = 8, h = 3.6) {
   jb_reject <- FALSE
   if (!is.null(norm)) {
     pv <- unname(norm$jb.mul$JB$p.value); jb_reject <- is.finite(pv) && pv < 0.05
-    add(.tc("jb_var", "Jarque-Bera multivarié (normalité)",
-      "Les résidus du système sont gaussiens.", "Les résidus ne sont pas gaussiens.",
+    add(.tc("jb_var", tr_("econ_h_mv_jb_label"),
+      tr_("econ_h_mv_jb_h0"), tr_("econ_h_mv_jb_h1"),
       stat = unname(norm$jb.mul$JB$statistic), pvalue = pv, reject = jb_reject,
       status = if (jb_reject) "warning" else "ok",
-      message_fr = if (jb_reject)
-        "Non-normalité : les coefficients restent valides, ce sont les intervalles de prévision qui deviennent approximatifs." else
-        "Rien ne contredit la normalité des résidus."))
+      message_fr = if (jb_reject) tr_("econ_h_mv_jb_reject") else tr_("econ_h_mv_jb_ok")))
     if (with_confirmation && jb_reject) {
       # Le second regard ne cherche pas un autre verdict : il dit QUEL moment
       # échoue, ce qui est la seule information exploitable ici.
       sk <- norm$jb.mul$Skewness; ku <- norm$jb.mul$Kurtosis
       p_sk <- unname(sk$p.value); p_ku <- unname(ku$p.value)
       quoi <- if (is.finite(p_sk) && p_sk < 0.05 && is.finite(p_ku) && p_ku < 0.05)
-          "l'asymétrie ET l'aplatissement"
-        else if (is.finite(p_sk) && p_sk < 0.05) "l'asymétrie"
-        else if (is.finite(p_ku) && p_ku < 0.05) "l'aplatissement"
-        else "ni l'asymétrie ni l'aplatissement pris séparément"
-      add(.tc("jb_decomp", "Décomposition : asymétrie et aplatissement",
-        "Asymétrie et aplatissement conformes à une loi normale.",
-        "L'un des deux moments s'en écarte.",
+          tr_("econ_h_mv_both_moments")
+        else if (is.finite(p_sk) && p_sk < 0.05) tr_("econ_h_mv_skew")
+        else if (is.finite(p_ku) && p_ku < 0.05) tr_("econ_h_mv_kurt")
+        else tr_("econ_h_mv_neither_moment")
+      add(.tc("jb_decomp", tr_("econ_h_mv_decomp_label"),
+        tr_("econ_h_mv_decomp_h0"),
+        tr_("econ_h_mv_decomp_h1"),
         stat = unname(sk$statistic), pvalue = p_sk,
         reject = (is.finite(p_sk) && p_sk < 0.05) || (is.finite(p_ku) && p_ku < 0.05),
-        status = "warning", stat_label = "asymétrie",
-        extra_stats = list(list(label = "aplatissement", value = round(unname(ku$statistic), 4)),
-                           list(label = "p (aplatissement)", value = round(p_ku, 4))),
+        status = "warning", stat_label = tr_("econ_h_mv_stat_skew"),
+        extra_stats = list(list(label = tr_("econ_h_mv_stat_kurt"), value = round(unname(ku$statistic), 4)),
+                           list(label = tr_("econ_h_mv_stat_p_kurt"), value = round(p_ku, 4))),
         role = "confirmation", parent_id = "jb_var",
-        why_fr = paste0(
-          "Jarque-Bera rejette la normalité, mais ne dit pas pourquoi. Sa décomposition ",
-          "sépare les deux causes possibles : une distribution asymétrique, ou des ",
-          "queues trop épaisses. Le remède n'est pas le même."),
-        message_fr = sprintf("Ce qui s'écarte de la normale : %s.", quoi)))
+        why_fr = tr_("econ_h_mv_decomp_why"),
+        message_fr = tr_("econ_h_mv_decomp_msg", quoi)))
     }
   }
 
@@ -1199,33 +1189,28 @@ econ_run_svgs <- function(meta, model_id, mode = "light", w = 8, h = 3.6) {
   arch_reject <- FALSE
   if (!is.null(archt)) {
     pv <- unname(archt$arch.mul$p.value); arch_reject <- is.finite(pv) && pv < 0.05
-    add(.tc("arch_var", sprintf("ARCH multivarié, %d retards (hétéroscédasticité)", la),
-      "La variance des résidus du système est constante.",
-      "La variance des résidus change dans le temps.",
+    add(.tc("arch_var", tr_("econ_h_mv_arch_label", la),
+      tr_("econ_h_mv_arch_h0"),
+      tr_("econ_h_mv_arch_h1"),
       stat = unname(archt$arch.mul$statistic), pvalue = pv, reject = arch_reject,
       status = if (arch_reject) "warning" else "ok",
-      message_fr = if (arch_reject)
-        "Effets ARCH : la volatilité varie dans le temps. Les coefficients restent valides, les intervalles sont à prendre avec prudence." else
-        "Rien ne contredit une variance constante."))
+      message_fr = if (arch_reject) tr_("econ_h_mv_arch_reject") else tr_("econ_h_mv_arch_ok")))
     if (with_confirmation && arch_reject && !is.null(archt$arch.uni)) {
       # Localiser : quelle(s) équation(s) portent l'hétéroscédasticité.
       uni <- archt$arch.uni
       pvs <- vapply(uni, function(u) unname(u$p.value), numeric(1))
       touche <- which(is.finite(pvs) & pvs < 0.05)
       noms <- if (!is.null(labels) && length(labels) == length(pvs)) labels else names(pvs)
-      quels <- if (length(touche) == 0) "aucune équation prise isolément"
+      quels <- if (length(touche) == 0) tr_("econ_h_mv_arch_none_eq")
                else paste(noms[touche], collapse = ", ")
-      add(.tc("arch_uni", "ARCH-LM par équation",
-        "Variance constante dans chaque équation.", "Au moins une équation est hétéroscédastique.",
+      add(.tc("arch_uni", tr_("econ_h_mv_arch_uni_label"),
+        tr_("econ_h_mv_arch_uni_h0"), tr_("econ_h_mv_arch_uni_h1"),
         stat = if (length(touche) > 0) unname(uni[[touche[1]]]$statistic) else NA_real_,
         pvalue = if (length(touche) > 0) pvs[touche[1]] else min(pvs, na.rm = TRUE),
         reject = length(touche) > 0, status = "warning",
         role = "confirmation", parent_id = "arch_var",
-        why_fr = paste0(
-          "Le test multivarié rejette pour le système entier. Le décliner équation ",
-          "par équation LOCALISE le problème : une seule variable turbulente ne se ",
-          "traite pas comme une turbulence générale."),
-        message_fr = sprintf("Hétéroscédasticité localisée sur : %s.", quels)))
+        why_fr = tr_("econ_h_mv_arch_uni_why"),
+        message_fr = tr_("econ_h_mv_arch_uni_msg", quels)))
     }
   }
 
@@ -1246,17 +1231,16 @@ econ_run_svgs <- function(meta, model_id, mode = "light", w = 8, h = 3.6) {
       worst <- which.min(pvs)
       cusum_reject <- is.finite(pvs[worst]) && pvs[worst] < 0.05
       noms <- if (!is.null(labels) && length(labels) >= length(pieces)) labels else
-        vapply(pieces, function(x) paste("équation", x$i), character(1))
+        vapply(pieces, function(x) paste(tr_("econ_h_mv_equation"), x$i), character(1))
       instables <- noms[which(is.finite(pvs) & pvs < 0.05)]
-      add(.tc("cusum_mv", "OLS-CUSUM par équation (stabilité des coefficients)",
-        "Les coefficients de chaque équation restent stables sur la période.",
-        "Au moins une équation voit ses coefficients changer.",
+      add(.tc("cusum_mv", tr_("econ_h_mv_cusum_label"),
+        tr_("econ_h_mv_cusum_h0"),
+        tr_("econ_h_mv_cusum_h1"),
         stat = pieces[[worst]]$stat, pvalue = pvs[worst], reject = cusum_reject,
-        stat_label = "statistique (équation la plus instable)",
+        stat_label = tr_("econ_h_mv_cusum_stat"),
         message_fr = if (cusum_reject)
-          sprintf("Instabilité détectée sur : %s. Une rupture non traitée en amont est la cause la plus fréquente.",
-                  paste(instables, collapse = ", ")) else
-          "Aucune dérive détectée : les coefficients tiennent sur toute la période."))
+          tr_("econ_h_mv_cusum_reject", paste(instables, collapse = ", ")) else
+          tr_("econ_h_mv_cusum_ok")))
     }
   }
 
@@ -1271,31 +1255,27 @@ econ_run_svgs <- function(meta, model_id, mode = "light", w = 8, h = 3.6) {
     outside <- sum(mods > 1 + 1e-3)
     if (unit_roots_expected > 0L) {
       okstab <- outside == 0L && n_unit <= unit_roots_expected
-      msg <- sprintf(paste0(
-        "%d racine(s) sur le cercle unité, pour %d attendue(s) par construction ",
-        "(k - r) ; %d à l'intérieur. %s"),
+      msg <- tr_("econ_h_mv_roots_vecm_msg",
         n_unit, unit_roots_expected, inside,
-        if (okstab) "Le système se comporte comme un VECM de ce rang doit se comporter." else
-        "Une racine est HORS du cercle : le système diverge, ce qu'un VECM ne devrait pas faire.")
-      h0 <- sprintf("Un VECM de rang r sur k variables porte exactement k - r = %d racine(s) unitaire(s) ; les autres sont à l'intérieur du cercle.", unit_roots_expected)
+        if (okstab) tr_("econ_h_mv_roots_vecm_ok") else tr_("econ_h_mv_roots_vecm_bad"))
+      h0 <- tr_("econ_h_mv_roots_vecm_h0", unit_roots_expected)
     } else {
       okstab <- outside == 0L && n_unit == 0L
       msg <- if (okstab)
-        sprintf("Les %d racines sont à l'intérieur du cercle unité : le système est stable, donc stationnaire.", length(mods)) else
-        sprintf("%d racine(s) hors du cercle unité (module maximal %.3f) : le système est instable et ses prévisions divergeront.",
-                outside + n_unit, max(mods))
-      h0 <- "Toutes les racines inverses sont à l'intérieur du cercle unité."
+        tr_("econ_h_mv_roots_ok", length(mods)) else
+        tr_("econ_h_mv_roots_bad", outside + n_unit, max(mods))
+      h0 <- tr_("econ_h_mv_roots_h0")
     }
-    add(.tc("stability", "Condition de stabilité (racines inverses)",
-      h0, "Au moins une racine atteint ou dépasse le cercle unité.",
+    add(.tc("stability", tr_("econ_h_mv_stability_label"),
+      h0, tr_("econ_h_mv_stability_h1"),
       stat = max(mods), pvalue = NA_real_, reject = !okstab,
-      status = if (okstab) "ok" else "error", stat_label = "module maximal",
-      message_fr = paste(msg, "Ce n'est pas un test statistique : c'est une condition algébrique, sans p-value.")))
+      status = if (okstab) "ok" else "error", stat_label = tr_("econ_h_mv_stability_stat"),
+      message_fr = paste(msg, tr_("econ_h_mv_stability_note"))))
     # Une racine SUR le cercle se distingue des autres : dans un VECM elle est
     # attendue (k - r par construction), dans un VAR elle signale l'instabilite.
     pts <- lapply(seq_along(roots$re), function(i)
       list(re = roots$re[i], im = roots$im[i],
-           type = if (abs(mods[i] - 1) < 1e-3) "racine unitaire" else "racine"))
+           type = if (abs(mods[i] - 1) < 1e-3) tr_("econ_h_mv_root_unit") else tr_("econ_h_mv_root")))
     svgs$inverse_roots <- tryCatch(
       gg_render(plot_inverse_roots(pts, mode), w, h, mode = mode), error = function(e) NULL)
     cusum_reject <- cusum_reject || FALSE
@@ -1306,7 +1286,7 @@ econ_run_svgs <- function(meta, model_id, mode = "light", w = 8, h = 3.6) {
   # ---- Graphiques de résidus, par équation ---------------------------------
   if (!is.null(resid_m) && is.matrix(resid_m) && ncol(resid_m) >= 1) {
     e1 <- as.numeric(resid_m[, 1])
-    lbl1 <- if (!is.null(labels) && length(labels) >= 1) labels[1] else "1re équation"
+    lbl1 <- if (!is.null(labels) && length(labels) >= 1) labels[1] else tr_("econ_h_first_equation")
     acf_df <- tryCatch({
       a <- stats::acf(e1, plot = FALSE, lag.max = min(24L, max(4L, floor(length(e1) / 4))))
       # La colonne s'appelle `value` : c'est le contrat de plot_resid_acf, et la
@@ -1392,14 +1372,12 @@ econ_diagnostics_payload <- function(rec, mode = "light", w = 8, h = 3.4,
     K_lag <- as.integer(ex$K %||% 2L)
     vv <- tryCatch(vars::vec2var(jo, r = r_rank), error = function(e) NULL)
     if (is.null(vv)) {
-      add(.tc("vecm_info", "Validation du VECM", "Sans objet", "Sans objet", status = "warning",
-        message_fr = paste0(
-          "La représentation VAR équivalente n'a pas pu être construite : les tests ",
-          "d'hypothèses du système ne sont pas calculables sur ce modèle.")))
+      add(.tc("vecm_info", tr_("econ_h_vecm_info_label"), tr_("econ_h_vecm_na"), tr_("econ_h_vecm_na"), status = "warning",
+        message_fr = tr_("econ_h_vecm_no_var")))
       return(list(tests = tests, svgs = svgs, global_status = "réserves",
         confirmation_available = FALSE, confirmation_done = FALSE,
         n_pending_confirmations = 0L,
-        global_fr = "Diagnostics du système indisponibles sur ce VECM."))
+        global_fr = tr_("econ_h_vecm_global_na")))
     }
     k <- as.integer(vv$K %||% length(rec$meta$series %||% rec$series))
     n_used <- as.integer(rec$meta$n_obs %||% rec$n_obs %||% 50L)
@@ -1432,11 +1410,11 @@ econ_diagnostics_payload <- function(rec, mode = "light", w = 8, h = 3.4,
   # ---------------- Univarié (résidu vecteur) ----------------
   resid <- econ_residuals(rec)
   if (is.null(resid) || length(resid) < 8 || all(!is.finite(resid))) {
-    return(list(tests = list(.tc("na", "Diagnostics indisponibles", "—", "—", status = "warning",
-      message_fr = "Résidus insuffisants pour les tests de diagnostic sur ce modèle.")),
+    return(list(tests = list(.tc("na", tr_("econ_h_diag_na_label"), "—", "—", status = "warning",
+      message_fr = tr_("econ_h_diag_na_msg"))),
       svgs = list(), global_status = "réserves",
       confirmation_available = FALSE, confirmation_done = FALSE, n_pending_confirmations = 0L,
-      global_fr = "Diagnostics non concluants (résidus insuffisants)."))
+      global_fr = tr_("econ_h_diag_na_global")))
   }
   resid <- as.numeric(resid); resid_f <- resid[is.finite(resid)]
   fitdf <- econ_n_params(rec); period <- rec$meta$period %||% 1L
@@ -1465,16 +1443,15 @@ econ_diagnostics_payload <- function(rec, mode = "light", w = 8, h = 3.4,
     lb_reject <- is.finite(lb_p) && lb_p < 0.05
     # Les autres retards restent affichés comme repères, sans voix au chapitre.
     lb_stats <- lapply(Filter(function(x) x$lag != L_dec, lb_all),
-                       function(x) list(label = sprintf("Q(%d) repère", x$lag), value = round(x$stat, 2)))
-    add(.tc("ljung_box", "Ljung-Box (autocorrélation des résidus)",
-      "Résidus non autocorrélés (bruit blanc).", "Autocorrélation résiduelle présente.",
+                       function(x) list(label = tr_("econ_h_lb_marker", x$lag), value = round(x$stat, 2)))
+    add(.tc("ljung_box", tr_("econ_h_lb_label"),
+      tr_("econ_h_lb_h0"), tr_("econ_h_lb_h1"),
       stat = unname(lb_dec$statistic), pvalue = lb_p, reject = lb_reject,
       status = if (lb_reject) "error" else "ok", stat_label = sprintf("Q(%d)", L_dec),
       extra_stats = lb_stats,
       message_fr = if (lb_reject)
-        sprintf("Autocorrélation résiduelle au retard décisif %d : le modèle laisse de la structure. %s",
-                L_dec, acf_advice_fr(ac, ci, period)) else
-        sprintf("Les résidus se comportent comme un bruit blanc jusqu'au retard %d : la structure temporelle est captée.", L_dec)))
+        tr_("econ_h_lb_reject", L_dec, acf_advice_fr(ac, ci, period)) else
+        tr_("econ_h_lb_ok", L_dec)))
     hyp$autocorrelation <- if (lb_reject) "à confirmer" else "ok"
   }
 
@@ -1486,24 +1463,23 @@ econ_diagnostics_payload <- function(rec, mode = "light", w = 8, h = 3.4,
     bg <- breusch_godfrey(resid_f, p = bg_order, xreg = xr)
     if (is.null(bg)) {
       hyp$autocorrelation <- "violée"
-      add(.tc("bg_unavailable", "Breusch-Godfrey (confirmation indisponible)",
+      add(.tc("bg_unavailable", tr_("econ_h_bg_na_label"),
         "—", "—", status = "warning", role = "confirmation", parent_id = "ljung_box",
-        message_fr = "Le test de confirmation n'a pas pu être calculé (trop peu de résidus exploitables pour l'ordre demandé). Le verdict repose donc sur le seul Ljung-Box."))
+        message_fr = tr_("econ_h_bg_na_msg")))
     } else {
       bg_reject <- is.finite(bg$p_value) && bg$p_value < 0.05
       hyp$autocorrelation <- if (bg_reject) "violée" else "réserve"
-      add(.tc("breusch_godfrey", "Breusch-Godfrey (confirmation de l'autocorrélation)",
-        sprintf("Pas d'autocorrélation des résidus jusqu'à l'ordre %d.", bg$order),
-        "Autocorrélation présente (test du multiplicateur de Lagrange).",
+      add(.tc("breusch_godfrey", tr_("econ_h_bg_label"),
+        tr_("econ_h_bg_h0", bg$order),
+        tr_("econ_h_bg_h1"),
         stat = bg$stat, pvalue = bg$p_value, reject = bg_reject,
         status = if (bg_reject) "error" else "warning",
-        stat_label = sprintf("n·R² (ordre %d)", bg$order),
+        stat_label = tr_("econ_h_bg_stat", bg$order),
         role = "confirmation", parent_id = "ljung_box",
-        why_fr = "Ljung-Box somme des autocorrélations empiriques ; Breusch-Godfrey est un test LM conditionnel, qui régresse les résidus sur leurs propres retards ET sur les régresseurs du modèle. Deux chemins différents vers la même question.",
+        why_fr = tr_("econ_h_bg_why"),
         message_fr = if (bg_reject)
-          sprintf("Les deux tests rejettent : l'autocorrélation résiduelle est CONFIRMÉE, il faut y remédier. %s",
-                  acf_advice_fr(ac, ci, period)) else
-          "Les deux tests divergent : Ljung-Box rejette, Breusch-Godfrey non. Le rejet n'est donc pas confirmé : il tient sans doute à un ou deux retards isolés plutôt qu'à une structure manquée. Regardez l'amplitude des pics de l'ACF avant d'ajouter un paramètre."))
+          tr_("econ_h_bg_confirmed", acf_advice_fr(ac, ci, period)) else
+          tr_("econ_h_bg_diverge")))
     }
   }
   # Modèles de moyenne conditionnelle GARCH : Ljung-Box AUSSI sur les carrés.
@@ -1511,30 +1487,30 @@ econ_diagnostics_payload <- function(rec, mode = "light", w = 8, h = 3.4,
     lb2 <- Filter(Negate(is.null), ljung_box_multi(resid_f^2, fitdf = 0L, period = period))
     lb2_reject <- any(vapply(lb2, function(x) is.finite(x$p_value) && x$p_value < 0.05, logical(1)))
     if (length(lb2) > 0) { worst2 <- lb2[[which.min(vapply(lb2, function(x) x$p_value, numeric(1)))]]
-      add(.tc("ljung_box_sq", "Ljung-Box sur résidus standardisés AU CARRÉ",
-        "Plus d'effet ARCH résiduel (variance bien captée).", "Effet ARCH résiduel subsistant.",
+      add(.tc("ljung_box_sq", tr_("econ_h_lbsq_label"),
+        tr_("econ_h_lbsq_h0"), tr_("econ_h_lbsq_h1"),
         stat = worst2$stat, pvalue = worst2$p_value, reject = lb2_reject,
         status = if (lb2_reject) "warning" else "ok", stat_label = sprintf("Q²(%d)", worst2$lag),
         message_fr = if (lb2_reject)
-          "Il reste de l'hétéroscédasticité : augmentez l'ordre GARCH." else
-          "La dynamique de variance est bien captée (pas d'ARCH résiduel).")) }
+          tr_("econ_h_lbsq_reject") else
+          tr_("econ_h_lbsq_ok"))) }
     sb <- tryCatch(rugarch::signbias(rec$object), error = function(e) NULL)
     if (!is.null(sb)) { jp <- sb["Joint Effect", "prob"]
-      add(.tc("signbias", "Biais de signe (Engle-Ng)",
-        "Pas d'asymétrie : chocs + et − ont le même effet sur la variance.",
-        "Asymétrie (effet de levier) : justifie EGARCH/TGARCH.",
+      add(.tc("signbias", tr_("econ_h_signbias_label"),
+        tr_("econ_h_signbias_h0"),
+        tr_("econ_h_signbias_h1"),
         stat = sb["Joint Effect", "t-value"], pvalue = jp, reject = is.finite(jp) && jp < 0.05,
         status = if (is.finite(jp) && jp < 0.05) "warning" else "ok",
         message_fr = if (is.finite(jp) && jp < 0.05)
-          "Asymétrie significative : un modèle à levier (EGARCH/TGARCH) est justifié." else
-          "Pas d'asymétrie marquée : un GARCH symétrique suffit.")) }
+          tr_("econ_h_signbias_reject") else
+          tr_("econ_h_signbias_ok"))) }
   }
 
   # ---- 2) NORMALITÉ — Jarque-Bera, puis un test de forme en confirmation ----
   mo <- resid_moments(resid_f)
   mo_stats <- list(
-    list(label = "asymétrie", value = round(mo$skew, 3)),
-    list(label = "excès d'aplatissement", value = round(mo$exkurt, 3)))
+    list(label = tr_("econ_h_stat_skew"), value = round(mo$skew, 3)),
+    list(label = tr_("econ_h_stat_exkurt"), value = round(mo$exkurt, 3)))
   # L'effet ARCH sert à orienter l'action quand la non-normalité est confirmée :
   # des queues épaisses AVEC regroupement de volatilité, ce n'est pas un défaut à
   # corriger, c'est une structure à modéliser.
@@ -1547,21 +1523,21 @@ econ_diagnostics_payload <- function(rec, mode = "light", w = 8, h = 3.4,
   jb <- tryCatch(tseries::jarque.bera.test(resid_f), error = function(e) NULL)
   if (!is.null(jb)) {
     jb_p <- unname(jb$p.value); jb_reject <- is.finite(jb_p) && jb_p < 0.05
-    add(.tc("jarque_bera", "Jarque-Bera (normalité des résidus)",
-      "Résidus gaussiens.", "Résidus non gaussiens (asymétrie / aplatissement).",
+    add(.tc("jarque_bera", tr_("econ_h_jb_label"),
+      tr_("econ_h_jb_h0"), tr_("econ_h_jb_h1"),
       stat = unname(jb$statistic), pvalue = jb_p, reject = jb_reject,
       status = if (jb_reject) "warning" else "ok", extra_stats = mo_stats,
       message_fr = if (jb_reject)
-        "Jarque-Bera rejette la normalité. Ce test ne regarde que l'asymétrie et l'aplatissement, et rejette vite sur des résidus réels : un second test va dire si le rejet tient." else
-        "Normalité plausible : l'inférence gaussienne est justifiée."))
+        tr_("econ_h_jb_reject") else
+        tr_("econ_h_jb_ok")))
     hyp$normalite <- if (jb_reject) "à confirmer" else "ok"
 
     if (jb_reject && with_confirmation) {
       nc <- normality_confirm(resid_f)
       if (is.null(nc)) {
-        add(.tc("normality_unavailable", "Confirmation de la normalité indisponible",
+        add(.tc("normality_unavailable", tr_("econ_h_norm_na_label"),
           "—", "—", status = "warning", role = "confirmation", parent_id = "jarque_bera",
-          message_fr = sprintf("Aucun test de confirmation approprié n'est disponible sur ce serveur pour %d résidus (le paquet R « nortest » est absent). Le verdict repose donc sur le seul Jarque-Bera.", nres)))
+          message_fr = tr_("econ_h_norm_na_msg", nres)))
       } else {
         nc_reject <- is.finite(nc$p_value) && nc$p_value < 0.05
         hyp$normalite <- if (nc_reject) "violée" else "réserve"
@@ -1571,28 +1547,28 @@ econ_diagnostics_payload <- function(rec, mode = "light", w = 8, h = 3.4,
           role = "confirmation", parent_id = "jarque_bera", why_fr = nc$why_fr,
           message_fr = if (nc_reject)
             normality_action_fr(mo, arch_reject, rec, resid_f) else
-            "Les deux tests divergent : Jarque-Bera rejette, celui-ci non. L'écart à la normalité est donc limite, et vraisemblablement dû à quelques valeurs extrêmes plutôt qu'à une forme de distribution franchement différente. Les prévisions ponctuelles ne sont pas concernées ; gardez seulement à l'esprit que les intervalles sont un peu optimistes."))
+            tr_("econ_h_norm_diverge")))
       }
     }
   }
 
   # ---- 3) HOMOSCÉDASTICITÉ — ARCH-LM, puis McLeod-Li ou Breusch-Pagan ----
   if (!is.null(arch)) {
-    add(.tc("arch_lm", "ARCH-LM (hétéroscédasticité conditionnelle)",
-      "Variance conditionnelle constante (homoscédasticité).", "Effet ARCH : regroupements de volatilité.",
+    add(.tc("arch_lm", tr_("econ_h_archlm_label"),
+      tr_("econ_h_archlm_h0"), tr_("econ_h_archlm_h1"),
       stat = unname(arch$statistic), pvalue = arch_p, reject = arch_reject,
       status = if (arch_reject) "warning" else "ok",
       message_fr = if (arch_reject)
-        "Effet ARCH détecté dans les résidus : la variance ne serait pas constante. Un second test va dire si le constat tient." else
-        "Pas d'effet ARCH : variance résiduelle stable."))
+        tr_("econ_h_archlm_reject") else
+        tr_("econ_h_archlm_ok")))
     hyp$homoscedasticite <- if (arch_reject) "à confirmer" else "ok"
 
     if (arch_reject && with_confirmation) {
       hc <- homoscedasticity_confirm(rec, resid_f, L_dec)
       if (is.null(hc)) {
-        add(.tc("homosced_unavailable", "Confirmation de l'homoscédasticité indisponible",
+        add(.tc("homosced_unavailable", tr_("econ_h_homosced_na_label"),
           "—", "—", status = "warning", role = "confirmation", parent_id = "arch_lm",
-          message_fr = "Le test de confirmation n'a pas pu être calculé sur ce modèle. Le verdict repose donc sur le seul ARCH-LM."))
+          message_fr = tr_("econ_h_homosced_na_msg")))
       } else {
         hc_reject <- is.finite(hc$p_value) && hc$p_value < 0.05
         hyp$homoscedasticite <- if (hc_reject) "violée" else "réserve"
@@ -1601,8 +1577,8 @@ econ_diagnostics_payload <- function(rec, mode = "light", w = 8, h = 3.4,
           status = if (hc_reject) "warning" else "ok", stat_label = hc$stat_label,
           role = "confirmation", parent_id = "arch_lm", why_fr = hc$why_fr,
           message_fr = if (hc_reject)
-            "Les deux tests rejettent : l'hétéroscédasticité est CONFIRMÉE. Les prévisions ponctuelles restent valides, mais les intervalles sont trop étroits dans les périodes agitées et trop larges dans les périodes calmes. Le module Volatilité (GARCH) modélise cette variance conditionnelle plutôt que de la subir." else
-            "Les deux tests divergent : ARCH-LM rejette, celui-ci non. Le constat n'est pas confirmé : passer à un modèle de volatilité serait prématuré sur cette seule base."))
+            tr_("econ_h_homosced_confirmed") else
+            tr_("econ_h_homosced_diverge")))
       }
     }
   }
@@ -1618,13 +1594,13 @@ econ_diagnostics_payload <- function(rec, mode = "light", w = 8, h = 3.4,
   # ---- 4) STABILITÉ — CUSUM (test de trajectoire : pas de second test) ----
   cusum <- tryCatch(cusum_data(rec, resid_f), error = function(e) NULL)
   if (!is.null(cusum)) {
-    add(.tc("cusum", "Stabilité des paramètres (CUSUM)",
-      "Paramètres stables sur la période.", "Instabilité / rupture des paramètres.",
+    add(.tc("cusum", tr_("econ_h_cusum_label"),
+      tr_("econ_h_cusum_h0"), tr_("econ_h_cusum_h1"),
       stat = cusum$max_excursion, pvalue = NA_real_, reject = cusum$crossed,
-      status = if (cusum$crossed) "warning" else "ok", stat_label = "excursion max",
+      status = if (cusum$crossed) "warning" else "ok", stat_label = tr_("econ_h_cusum_stat"),
       message_fr = if (cusum$crossed)
-        "Le CUSUM franchit sa bande de confiance : les paramètres ne sont pas stables sur toute la période. Le CUSUM est déjà un test de TRAJECTOIRE, qu'un second test ponctuel ne confirmerait pas utilement : pour aller plus loin, ce sont les tests de rupture des étapes 3 et 4 (sup-F, Bai-Perron, Zivot-Andrews) qui datent la rupture et permettent de poser une indicatrice." else
-        "Le CUSUM reste dans sa bande : paramètres stables sur la période."))
+        tr_("econ_h_cusum_reject") else
+        tr_("econ_h_cusum_ok")))
     hyp$stabilite <- if (cusum$crossed) "réserve" else "ok"
     svgs$cusum <- gg_render(plot_cusum(cusum, mode), w, h, mode = mode)
   }
@@ -1665,17 +1641,17 @@ econ_diagnostics_payload <- function(rec, mode = "light", w = 8, h = 3.4,
 #' L'orientation vient des moments, pas des p-values : la cause décide du remède.
 normality_action_fr <- function(mo, arch_reject, rec, resid_f) {
   skew <- mo$skew %||% NA_real_; exk <- mo$exkurt %||% NA_real_
-  head <- "Les deux tests rejettent : la non-normalité est CONFIRMÉE. Elle n'affecte pas les prévisions ponctuelles, mais fausse les intervalles. "
+  head <- tr_("econ_h_norm_action_head")
   if (is.finite(skew) && abs(skew) > 0.75)
-    return(paste0(head, sprintf("L'asymétrie est marquée (%.2f) : c'est la signature d'une variance qui croît avec le niveau. Une transformation logarithmique ou Box-Cox à l'étape 3 la corrige le plus souvent.", skew)))
+    return(paste0(head, tr_("econ_h_norm_action_skew", skew)))
   if (is.finite(exk) && exk > 1 && isTRUE(arch_reject))
-    return(paste0(head, sprintf("L'excès d'aplatissement est net (%.2f) ET l'ARCH-LM détecte un regroupement de volatilité : les queues épaisses ne sont pas un défaut à corriger, c'est une STRUCTURE à modéliser. Le module Volatilité (GARCH) est fait pour cela.", exk)))
+    return(paste0(head, tr_("econ_h_norm_action_arch", exk)))
   if (is.finite(exk) && exk > 1) {
     dts <- extreme_resid_dates(rec, resid_f, 3L)
-    return(paste0(head, sprintf("L'excès d'aplatissement est net (%.2f) sans regroupement de volatilité : quelques observations extrêmes en sont responsables%s. Si elles correspondent à des événements réels, traitez-les par une indicatrice à l'étape 3 plutôt qu'en les supprimant.",
-      exk, if (nzchar(dts)) sprintf(" (les plus grands résidus tombent le %s)", dts) else "")))
+    return(paste0(head, tr_("econ_h_norm_action_extremes",
+      exk, if (nzchar(dts)) tr_("econ_h_norm_action_dates", dts) else "")))
   }
-  paste0(head, "Ni asymétrie marquée ni queues franchement épaisses : l'écart est diffus. Gardez ce modèle, mais tenez ses intervalles de prévision pour optimistes.")
+  paste0(head, tr_("econ_h_norm_action_diffuse"))
 }
 
 #' Dates des `k` résidus les plus extrêmes, en français. Nommer les dates vaut
@@ -1687,20 +1663,29 @@ extreme_resid_dates <- function(rec, resid_f, k = 3L) {
   paste(format(as.Date(d[sort(idx)]), "%Y-%m-%d"), collapse = ", ")
 }
 
+#' Libellé affiché d'un statut global d'hypothèses. La VALEUR stockée reste
+#' l'enum français ("satisfaites"/"réserves"/"violées") : elle pilote la couleur
+#' du badge côté frontend et est relue à l'étape 7.
+econ_status_label <- function(g) {
+  switch(as.character(g),
+         satisfaites = tr_("econ_status_satisfaites"),
+         `réserves`  = tr_("econ_status_reserves"),
+         `violées`   = tr_("econ_status_violees"),
+         as.character(g))
+}
+
 var_global_fr <- function(g) switch(g,
-  "violées" = "Hypothèses VIOLÉES : le VAR est instable ; révisez l'ordre ou la stationnarité des séries.",
-  "réserves" = "Hypothèses avec RÉSERVES : autocorrélation ou effets ARCH résiduels ; augmentez l'ordre p si besoin.",
-  "Hypothèses SATISFAITES : VAR stable, résidus sans autocorrélation notable.")
+  "violées" = tr_("econ_h_var_global_violated"),
+  "réserves" = tr_("econ_h_var_global_reserves"),
+  tr_("econ_h_var_global_ok"))
 univ_global_fr <- function(g, lb_reject, pending = 0L) {
-  suite <- if (pending > 0)
-    sprintf(" %d test%s primaire%s rejette%s : lancez les tests de confirmation sous les graphiques pour savoir si le rejet tient.",
-            pending, if (pending > 1) "s" else "", if (pending > 1) "s" else "",
-            if (pending > 1) "nt" else "")
-    else ""
+  suite <- if (pending > 1) tr_("econ_h_univ_pending_many", pending)
+           else if (pending > 0) tr_("econ_h_univ_pending_one")
+           else ""
   base <- switch(g,
-    "violées" = "Hypothèses VIOLÉES : l'autocorrélation résiduelle rejette. Le modèle laisse du prévisible dans ses erreurs, et c'est le seul défaut qui invalide vraiment une prévision.",
-    "réserves" = "Hypothèses avec RÉSERVES : la structure temporelle est captée, mais au moins une hypothèse secondaire (normalité, homoscédasticité, stabilité) montre un écart. Ces écarts portent sur les INTERVALLES de prévision, pas sur la moyenne prévue.",
-    "Hypothèses SATISFAITES : résidus proches d'un bruit blanc gaussien homoscédastique et stable.")
+    "violées" = tr_("econ_h_univ_global_violated"),
+    "réserves" = tr_("econ_h_univ_global_reserves"),
+    tr_("econ_h_univ_global_ok"))
   paste0(base, suite)
 }
 
@@ -1724,7 +1709,7 @@ cusum_data <- function(rec, resid) {
 
 econ_pretests <- function(sid, sp, model_id, series, res) {
   m <- registry_find(model_id)
-  if (is.null(m)) { res$status <- 400; return(list(err = list(error = TRUE, message_fr = "Modèle inconnu."))) }
+  if (is.null(m)) { res$status <- 400; return(list(err = list(error = TRUE, message_fr = tr_("econ_h_unknown_model")))) }
   fam <- m$module
   tests <- list(); info <- list()
   add <- function(t) tests[[length(tests) + 1L]] <<- t
@@ -1733,24 +1718,24 @@ econ_pretests <- function(sid, sp, model_id, series, res) {
   if (fam == "volatilite") {
     s <- series[1]; r <- econ_returns(sp_vector(sp, s), sp$dates)
     at <- tryCatch(FinTS::ArchTest(r$values, lags = min(12L, max(1L, floor(length(r$values)/5)))), error = function(e) NULL)
-    if (is.null(at)) return(list(err = list(error = TRUE, message_fr = "Le test ARCH-LM n'a pas pu être calculé sur les rendements.")))
+    if (is.null(at)) return(list(err = list(error = TRUE, message_fr = tr_("econ_h_arch_pre_failed"))))
     ap <- unname(at$p.value); plausible <- is.finite(ap) && ap < 0.05
-    add(.tc("arch_lm_pre", "ARCH-LM sur les rendements",
-      "Pas d'effet ARCH (variance conditionnelle constante).", "Effet ARCH : la volatilité se regroupe.",
+    add(.tc("arch_lm_pre", tr_("econ_h_arch_pre_label"),
+      tr_("econ_h_arch_pre_h0"), tr_("econ_h_arch_pre_h1"),
       stat = unname(at$statistic), pvalue = ap, reject = plausible,
       status = if (plausible) "ok" else "warning",
       message_fr = if (plausible)
-        "Effet ARCH significatif : un modèle de volatilité (GARCH…) est justifié." else
-        "Pas d'effet ARCH net : un modèle de volatilité n'est pas nécessairement justifié (vous pouvez tout de même estimer, à titre exploratoire)."))
+        tr_("econ_h_arch_pre_yes") else
+        tr_("econ_h_arch_pre_no")))
     info$arch_plausible <- plausible
     return(list(tests = tests, info = info, arch_plausible = plausible,
-      headline_fr = if (plausible) "L'effet ARCH est plausible : les modèles de volatilité sont activés." else
-        "Effet ARCH peu marqué : les modèles restent accessibles, mais leur intérêt est limité ici."))
+      headline_fr = if (plausible) tr_("econ_h_arch_pre_head_yes") else
+        tr_("econ_h_arch_pre_head_no")))
   }
 
   # --- Multivarié : sélection de retard, Johansen, bornes ---
   if (fam == "multivarie") {
-    if (length(series) < 2) return(list(err = list(error = TRUE, message_fr = "Sélectionnez au moins 2 séries.")))
+    if (length(series) < 2) return(list(err = list(error = TRUE, message_fr = tr_("econ_h_select_two_series"))))
     mm <- econ_multivar_matrix(sp, series); M <- mm$matrix
     colnames(M) <- make.names(series, unique = TRUE)
     if (model_id == "var") {
@@ -1764,35 +1749,35 @@ econ_pretests <- function(sid, sp, model_id, series, res) {
         info$suggested_p <- unname(sel$selection["AIC(n)"])
       }
       return(list(tests = tests, info = info, headline_fr = sprintf(
-        "Retard suggéré : p = %s (AIC). Comparez AIC/HQ/SC/FPE dans le tableau avant d'estimer le VAR.",
+        tr_("econ_h_lag_headline"),
         info$suggested_p %||% "?")))
     }
     if (model_id == "vecm") {
       jo <- tryCatch(urca::ca.jo(M, type = "trace", ecdet = "const", K = 2, spec = "transitory"), error = function(e) NULL)
-      if (is.null(jo)) return(list(err = list(error = TRUE, message_fr = "Le test de Johansen n'a pas pu être calculé.")))
+      if (is.null(jo)) return(list(err = list(error = TRUE, message_fr = tr_("econ_h_johansen_failed"))))
       stt <- as.numeric(jo@teststat); cv <- jo@cval
       hyp <- rownames(cv)
       # rang = nb d'hypothèses r≤i rejetées (stat > cv5), en partant du haut.
       rank <- 0L
       for (i in rev(seq_along(stt))) { if (stt[i] > cv[i, 2]) { rank <- length(stt) - i + 1L; break } }
       for (i in seq_along(stt)) add(.tc(paste0("johansen_", i),
-        sprintf("Johansen (trace) : %s", hyp[i]),
-        "Au plus i relations de cointégration.", "Davantage de relations de cointégration.",
+        tr_("econ_h_johansen_label", hyp[i]),
+        tr_("econ_h_johansen_h0"), tr_("econ_h_johansen_h1"),
         stat = stt[i], pvalue = NA_real_, reject = stt[i] > cv[i, 2], status = if (stt[i] > cv[i, 2]) "ok" else "warning",
         stat_label = "trace", extra_stats = list(list(label = "cv 5%", value = round(cv[i, 2], 2))),
-        message_fr = if (stt[i] > cv[i, 2]) "La statistique de trace dépasse la valeur critique à 5 % : on rejette cette borne." else
-          "La trace ne dépasse pas la valeur critique : on ne rejette pas."))
+        message_fr = if (stt[i] > cv[i, 2]) tr_("econ_h_johansen_reject") else
+          tr_("econ_h_johansen_no_reject")))
       info$rank <- rank
-      return(list(tests = tests, info = info, suggested_r = rank, headline_fr = sprintf(
-        "Test de Johansen : rang de cointégration estimé r = %d. %s", rank,
-        if (rank >= 1) "Une relation d'équilibre de long terme existe → VECM justifié." else
-          "Aucune cointégration détectée → préférez un VAR en différences.")))
+      return(list(tests = tests, info = info, suggested_r = rank, headline_fr = tr_(
+        "econ_h_johansen_headline", rank,
+        if (rank >= 1) tr_("econ_h_johansen_vecm") else
+          tr_("econ_h_johansen_var"))))
     }
     if (model_id == "ardl_ecm") {
       bt <- tryCatch(ardl_bounds_test(sp, series), error = function(e) NULL)
-      if (is.null(bt)) return(list(err = list(error = TRUE, message_fr = "Le test aux bornes n'a pas pu être calculé.")))
+      if (is.null(bt)) return(list(err = list(error = TRUE, message_fr = tr_("econ_h_bounds_failed"))))
       add(.tc("pss_bounds", "Test aux bornes de Pesaran-Shin-Smith",
-        "Pas de relation de niveau (coefficients de long terme nuls).", "Relation de niveau (cointégration) existante.",
+        tr_("econ_h_bounds_h0"), tr_("econ_h_bounds_h1"),
         stat = bt$F, pvalue = NA_real_, reject = bt$decision == "cointegration",
         status = if (bt$decision == "cointegration") "ok" else "warning",
         stat_label = "F", extra_stats = list(
@@ -1805,12 +1790,12 @@ econ_pretests <- function(sid, sp, model_id, series, res) {
 
   # --- Autres : avertissement taille d'échantillon vs nb de paramètres ---
   s <- series[1]; n <- length(fill_internal_na(sp_vector(sp, s)))
-  add(.tc("sample_size", "Taille d'échantillon",
+  add(.tc("sample_size", tr_("econ_h_sample_label"),
     "—", "—", stat = n, pvalue = NA_real_, reject = FALSE, status = if (n < 30) "warning" else "ok",
     stat_label = "n", message_fr = if (n < 30)
-      "Échantillon court (< 30) : les estimations et les tests sont peu fiables ; interprétez avec prudence." else
-      "Taille d'échantillon suffisante pour une estimation raisonnable."))
-  list(tests = tests, info = info, headline_fr = "Aucun pré-test spécifique pour ce modèle ; l'estimation peut se lancer directement.")
+      tr_("econ_h_sample_short") else
+      tr_("econ_h_sample_ok")))
+  list(tests = tests, info = info, headline_fr = tr_("econ_h_no_pretest"))
 }
 
 #' Test aux bornes de Pesaran-Shin-Smith (approximation) : F-test de nullité
@@ -1834,14 +1819,14 @@ ardl_bounds_test <- function(sp, series, p = 1L, q = 1L) {
   bnd <- pss_bounds(k)
   decision <- if (!is.finite(ft)) "indéterminé" else if (ft > bnd$upper) "cointegration" else if (ft < bnd$lower) "no_cointegration" else "inconclusive"
   msg <- switch(decision,
-    cointegration = sprintf("F = %.2f > borne I(1) (%.2f) : on rejette l'absence de relation de niveau → cointégration, ARDL/ECM justifié.", ft, bnd$upper),
-    no_cointegration = sprintf("F = %.2f < borne I(0) (%.2f) : pas de relation de niveau.", ft, bnd$lower),
-    inconclusive = sprintf("F = %.2f tombe ENTRE les bornes I(0)=%.2f et I(1)=%.2f : test non concluant (dépend de l'ordre d'intégration exact).", ft, bnd$lower, bnd$upper),
-    "F non calculable.")
+    cointegration = tr_("econ_h_bounds_coint", ft, bnd$upper),
+    no_cointegration = tr_("econ_h_bounds_no_coint", ft, bnd$lower),
+    inconclusive = tr_("econ_h_bounds_inconclusive", ft, bnd$lower, bnd$upper),
+    tr_("econ_h_bounds_failed"))
   list(F = ft, k = k, lower = bnd$lower, upper = bnd$upper, decision = decision,
-       message_fr = msg, headline_fr = sprintf("Test aux bornes (k=%d régresseur(s)) : %s", k,
-         if (decision == "cointegration") "relation de long terme confirmée." else
-         if (decision == "no_cointegration") "pas de relation de long terme." else "résultat non concluant."))
+       message_fr = msg, headline_fr = tr_("econ_h_bounds_headline", k,
+         if (decision == "cointegration") tr_("econ_h_bounds_yes") else
+         if (decision == "no_cointegration") tr_("econ_h_bounds_no") else tr_("econ_h_bounds_unclear")))
 }
 
 #' F-test d'une contrainte linéaire R·β = 0 (sans dépendre du paquet car).

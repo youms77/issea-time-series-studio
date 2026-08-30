@@ -24,14 +24,15 @@ plot_calendar_frieze <- function(fr, mode = "light") {
   tk <- issea_tokens(mode)
   fr$status <- factor(fr$status, levels = c("present", "gap", "duplicate"))
   cols <- c(present = tk$fg_subtle, gap = tk$warning, duplicate = tk$danger)
-  labs_fr <- c(present = "Présent", gap = "Trou (manquant)", duplicate = "Doublon")
+  labs_fr <- c(present = tr_("prep_plot_leg_present"), gap = tr_("prep_plot_leg_gap"),
+               duplicate = tr_("prep_plot_leg_duplicate"))
   ggplot2::ggplot(fr, ggplot2::aes(x = date, y = 1, fill = status)) +
     ggplot2::geom_tile(height = 0.7, na.rm = TRUE) +
     ggplot2::scale_fill_manual(values = cols, breaks = names(cols),
                                labels = labs_fr, name = NULL, drop = FALSE) +
     ggplot2::scale_y_continuous(breaks = NULL, limits = c(0.5, 1.5)) +
     ggplot2::labs(x = NULL, y = NULL,
-                  caption = "Chaque case représente une période attendue du calendrier régulier.") +
+                  caption = tr_("prep_plot_cap_calendar")) +
     theme_issea(mode) +
     ggplot2::theme(legend.position = "top",
                    panel.grid = ggplot2::element_blank(),
@@ -61,7 +62,7 @@ plot_missing_highlight <- function(df, ranges, mode = "light") {
   p + ggplot2::geom_line(colour = tk$accent, linewidth = 0.6, na.rm = TRUE) +
     ggplot2::geom_point(colour = tk$accent, size = 0.8, na.rm = TRUE) +
     ggplot2::labs(x = NULL, y = NULL,
-                  caption = "Plages de valeurs manquantes surlignées.") +
+                  caption = tr_("prep_plot_cap_missing")) +
     theme_issea(mode)
 }
 
@@ -77,7 +78,7 @@ plot_impute_result <- function(df, mode = "light") {
              colour = tk$warning, size = 1.7, na.rm = TRUE)
   }
   p + ggplot2::labs(x = NULL, y = NULL,
-                    caption = "Valeurs imputées en surbrillance.") +
+                    caption = tr_("prep_plot_cap_imputed")) +
     theme_issea(mode)
 }
 
@@ -130,8 +131,8 @@ plot_outliers <- function(df, outliers, mode = "light") {
                  type = o$type, type_fr = o$type_fr %||% o$type,
                  stringsAsFactors = FALSE)
     }))
-    labs_fr <- c(AO = "Choc ponctuel (AO)", LS = "Changement de niveau (LS)",
-                 TC = "Choc transitoire (TC)", IO = "Choc innovationnel (IO)")
+    labs_fr <- c(AO = tr_("prep_plot_out_AO"), LS = tr_("prep_plot_out_LS"),
+                 TC = tr_("prep_plot_out_TC"), IO = tr_("prep_plot_out_IO"))
     p <- p + ggplot2::geom_point(data = od,
              ggplot2::aes(x = date, y = value, shape = type),
              colour = tk$danger, size = 2.8, stroke = 0.9, na.rm = TRUE) +
@@ -139,7 +140,7 @@ plot_outliers <- function(df, outliers, mode = "light") {
                                   breaks = names(labs_fr), labels = labs_fr, name = NULL)
   }
   p + ggplot2::labs(x = NULL, y = NULL,
-                    caption = "Points atypiques repérés sur la série transformée.") +
+                    caption = tr_("prep_plot_cap_outliers")) +
     theme_issea(mode) +
     ggplot2::theme(legend.position = "top")
 }
@@ -161,7 +162,7 @@ plot_break_fstats <- function(df_f, threshold, break_date, reject, mode = "light
                                  colour = tk$danger, linewidth = 0.6)
   # Pas de `caption` : le commentaire de lecture vit sous le graphique, dans le
   # flux de la page, avec le verdict du test.
-  p + ggplot2::labs(x = NULL, y = "Statistique F") +
+  p + ggplot2::labs(x = NULL, y = tr_("prep_plot_y_fstat")) +
     theme_issea(mode)
 }
 
@@ -190,10 +191,8 @@ plot_break_bic <- function(df, mode = "light", at_cap = FALSE, max_breaks = NA_i
     { if (nrow(opt) > 0) ggplot2::geom_point(data = opt, colour = tk$danger, size = 2.8) } +
     ggplot2::facet_wrap(~ critere, ncol = 1, scales = "free_y") +
     ggplot2::scale_x_continuous(breaks = sort(unique(df$n_breaks))) +
-    ggplot2::labs(x = "Nombre de ruptures", y = NULL,
-                  caption = paste0(
-                    "Point plein : nombre retenu (LWZ). Cercle creux : argmin du BIC. ",
-                    "Chaque facette a sa propre echelle verticale."))
+    ggplot2::labs(x = tr_("prep_plot_x_nbreaks"), y = NULL,
+                  caption = tr_("prep_plot_cap_bic"))
   p + theme_issea(mode)
 }
 

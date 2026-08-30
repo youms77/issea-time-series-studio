@@ -15,6 +15,7 @@
    ========================================================================== */
 
 import { Link, useLocation } from 'react-router-dom'
+import { useTranslation } from 'react-i18next'
 import { Check, Lock, PanelLeftClose, PanelLeftOpen, Info } from 'lucide-react'
 import { useJourney } from '../../context/JourneyContext.jsx'
 import { cn } from '../shared/ui.jsx'
@@ -22,6 +23,7 @@ import { cn } from '../shared/ui.jsx'
 export default function JourneyStepper({ collapsed, onToggle }) {
   const { pathname } = useLocation()
   const { steps, stateOf, requestGoTo } = useJourney()
+  const { t } = useTranslation()
 
   return (
     <aside
@@ -36,7 +38,7 @@ export default function JourneyStepper({ collapsed, onToggle }) {
       <div className="h-14 flex items-center gap-2.5 px-3.5 border-b border-white/10 shrink-0">
         <Link
           to="/"
-          title="Accueil"
+          title={t('sidebar.home')}
           className="flex items-center gap-2.5 rounded-token px-1 py-1 hover:opacity-90 min-w-0"
           style={{ color: 'var(--sidebar-fg)' }}
         >
@@ -45,7 +47,7 @@ export default function JourneyStepper({ collapsed, onToggle }) {
           </span>
           {!collapsed && (
             <span className="flex flex-col leading-tight min-w-0">
-              <span className="font-semibold tracking-tight text-[14px]">Time Series Studio</span>
+              <span className="font-semibold tracking-tight text-[14px]">{t('brand')}</span>
               <span className="text-[10px] uppercase tracking-[0.14em]" style={{ color: 'var(--sidebar-fg-muted)' }}>
                 ISSEA
               </span>
@@ -58,7 +60,7 @@ export default function JourneyStepper({ collapsed, onToggle }) {
       {!collapsed && (
         <div className="px-4 pt-4 pb-2">
           <span className="text-[10px] uppercase tracking-[0.14em]" style={{ color: 'var(--sidebar-fg-muted)' }}>
-            Parcours en 9 étapes
+            {t('sidebar.sectionTitle')}
           </span>
         </div>
       )}
@@ -88,7 +90,7 @@ export default function JourneyStepper({ collapsed, onToggle }) {
       <div className="border-t border-white/10 p-2 space-y-1 shrink-0">
         <Link
           to="/about"
-          title="À propos"
+          title={t('sidebar.about')}
           className={cn(
             'flex items-center gap-3 rounded-token px-2.5 h-9 text-[13px] transition-colors duration-token hover:bg-white/10',
             collapsed && 'justify-center',
@@ -96,12 +98,12 @@ export default function JourneyStepper({ collapsed, onToggle }) {
           style={{ color: 'var(--sidebar-fg-muted)' }}
         >
           <Info size={17} strokeWidth={1.75} className="shrink-0" />
-          {!collapsed && <span>À propos</span>}
+          {!collapsed && <span>{t('sidebar.about')}</span>}
         </Link>
         <button
           onClick={onToggle}
-          aria-label={collapsed ? 'Déplier le menu' : 'Replier le menu'}
-          title={collapsed ? 'Déplier le menu' : 'Replier le menu'}
+          aria-label={collapsed ? t('sidebar.expandMenu') : t('sidebar.collapseMenu')}
+          title={collapsed ? t('sidebar.expandMenu') : t('sidebar.collapseMenu')}
           className={cn(
             'flex items-center gap-3 rounded-token px-2.5 h-9 w-full text-[13px] transition-colors duration-token hover:bg-white/10',
             collapsed && 'justify-center',
@@ -109,7 +111,7 @@ export default function JourneyStepper({ collapsed, onToggle }) {
           style={{ color: 'var(--sidebar-fg-muted)' }}
         >
           {collapsed ? <PanelLeftOpen size={17} strokeWidth={1.75} /> : <PanelLeftClose size={17} strokeWidth={1.75} />}
-          {!collapsed && <span>Replier</span>}
+          {!collapsed && <span>{t('sidebar.collapse')}</span>}
         </button>
       </div>
     </aside>
@@ -120,6 +122,7 @@ export default function JourneyStepper({ collapsed, onToggle }) {
    Une ligne du stepper : pastille d'état + libellé + segment de progression.
    -------------------------------------------------------------------------- */
 function StepRow({ step, state, isLast, collapsed, onGo }) {
+  const { t } = useTranslation()
   const Icon = step.icon
   const locked = state === 'locked'
   const done = state === 'done'
@@ -190,7 +193,7 @@ function StepRow({ step, state, isLast, collapsed, onGo }) {
               {step.label}
             </span>
             <span className="block text-[11px] truncate" style={{ color: 'var(--sidebar-fg-muted)' }}>
-              Étape {step.num}
+              {t('step.short', { num: step.num })}
             </span>
           </span>
         )}

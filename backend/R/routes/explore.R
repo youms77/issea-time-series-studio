@@ -28,7 +28,7 @@ function(req, res) {
   series <- series[series %in% names(tr$values)]
   if (length(series) == 0) {
     res$status <- 400
-    return(list(error = TRUE, message_fr = "Sélectionnez au moins une série à afficher."))
+    return(list(error = TRUE, message_fr = tr_("explore_select_series_to_display")))
   }
 
   mode <- .exp_mode(body$theme)
@@ -40,7 +40,7 @@ function(req, res) {
   }
   if (!any(keep)) {
     res$status <- 400
-    return(list(error = TRUE, message_fr = "La plage choisie ne contient aucune observation."))
+    return(list(error = TRUE, message_fr = tr_("explore_range_no_observation")))
   }
 
   df_long <- do.call(rbind, lapply(series, function(s) {
@@ -82,7 +82,7 @@ function(req, res) {
   series <- series[series %in% names(tr$values)]
   cards <- lapply(series, function(s) identity_of_series(tr, s))
   clean_for_json(list(series = cards, n_train = tr$n_train,
-                      freq_fr = unname(FREQ_LABELS_FR[tr$freq]) %||% tr$freq))
+                      freq_fr = freq_label(tr$freq) %||% tr$freq))
 }
 
 # ==============================================================================
@@ -164,9 +164,7 @@ function(req, res) {
   }
 
   w <- .exp_dim(body$width_in, 8); h <- .exp_dim(body$height_in, if (dec$seasonal) 6 else 4.5)
-  msg <- if (!dec$seasonal) paste0(
-    "Aucune composante saisonnière à extraire : la série est séparée en TENDANCE ",
-    "et CYCLE (écart à la tendance). ", dec$method_fr %||% "") else NULL
+  msg <- if (!dec$seasonal) tr_("explore_trend_cycle_prefix", dec$method_fr %||% "") else NULL
 
   # Lecture comparative des deux schémas, AU CONDITIONNEL, journalisée pour que
   # la synthèse (volet ⑥) puisse la reprendre sans la recalculer.
@@ -224,7 +222,7 @@ function(req, res) {
   tr <- g$tr; sid <- g$sid; s <- g$series
   if (!tr$seasonal) {
     return(list(available = FALSE, seasonal = FALSE,
-      message_fr = "Série sans fréquence saisonnière (ou trop peu de cycles) : le volet Saisonnalité ne s'applique pas."))
+      message_fr = tr_("explore_no_seasonal_frequency_existence")))
   }
   mode <- .exp_mode(body$theme)
   rec_method <- ctx_get(sid)$exploration[[s]]$transform_recommendation$method
@@ -238,9 +236,9 @@ function(req, res) {
   svg <- gg_render(plot_seasonal_profile(se$df_profile, labels, mode), w, h, mode = mode)
 
   verdict_fr <- if (isTRUE(se$exists))
-    sprintf("H0 rejetée (p = %.3g) : au moins une période diffère systématiquement des autres : saisonnalité présente.", se$p_value)
+    tr_("explore_kw_h0_rejected", se$p_value)
   else
-    sprintf("H0 non rejetée (p = %.3g) : les distributions des périodes ne diffèrent pas significativement : pas de saisonnalité détectée.", se$p_value)
+    tr_("explore_kw_h0_not_rejected", se$p_value)
 
   ctx_set(sid, c("exploration", s, "seasonality_exists"),
           list(value = se$exists, p_value = se$p_value))
@@ -249,8 +247,8 @@ function(req, res) {
     available = TRUE, svg = svg, width = w, height = h,
     H = se$H, ddl = se$ddl, p_value = se$p_value, exists = se$exists,
     on_log = se$on_log, verdict_fr = verdict_fr,
-    h0_fr = "Les distributions des périodes du cycle sont identiques (pas de saisonnalité).",
-    h1_fr = "Au moins une période du cycle diffère des autres."))
+    h0_fr = tr_("explore_kw_h0"),
+    h1_fr = tr_("explore_kw_h1")))
 }
 
 #* Nature de la saisonnalité : graphique saisonnier superposé (une courbe/année)
@@ -264,7 +262,7 @@ function(req, res) {
   tr <- g$tr; sid <- g$sid; s <- g$series
   if (!tr$seasonal) {
     return(list(available = FALSE, seasonal = FALSE,
-      message_fr = "Série sans fréquence saisonnière : la nature de la saisonnalité ne s'applique pas."))
+      message_fr = tr_("explore_no_seasonal_frequency_nature")))
   }
   mode <- .exp_mode(body$theme)
 
@@ -290,24 +288,17 @@ function(req, res) {
     reco_transform <- rec_method %in% c("log", "boxcox")
     if (mult && !reco_transform) {
       coherent <- FALSE
-      coherence_fr <- paste0("Incohérence apparente : le graphique saisonnier suggère une saisonnalité ",
-        "MULTIPLICATIVE (l'amplitude grandit avec le niveau), alors que le diagnostic de variance ne ",
-        "recommande AUCUNE transformation. Ces deux lectures devraient se confirmer : réexaminez les ",
-        "deux graphiques avant de conclure.")
+      coherence_fr <- tr_("explore_coherence_multiplicative_no_transform")
     } else if (!mult && reco_transform) {
       coherent <- FALSE
-      coherence_fr <- paste0("Incohérence apparente : le graphique saisonnier suggère une saisonnalité ",
-        "ADDITIVE (amplitude stable), alors que le diagnostic de variance recommande une transformation ",
-        "(log/Box-Cox). Ces deux lectures devraient se confirmer : réexaminez les deux graphiques.")
+      coherence_fr <- tr_("explore_coherence_additive_transform")
     }
   }
 
   nature_fr <- if (identical(nat$nature, "multiplicative"))
-    sprintf("Saisonnalité MULTIPLICATIVE : l'amplitude du motif grandit avec le niveau (pente amplitude~niveau = %.3g, p = %.3f). Un passage en logarithme la rendrait additive.",
-            nat$slope, nat$slope_p)
+    tr_("explore_nature_multiplicative", nat$slope, nat$slope_p)
   else
-    sprintf("Saisonnalité ADDITIVE : l'amplitude du motif reste stable quel que soit le niveau (pente amplitude~niveau = %.3g, p = %.3f).",
-            nat$slope, nat$slope_p)
+    tr_("explore_nature_additive", nat$slope, nat$slope_p)
 
   ctx_set(sid, c("exploration", s, "seasonality_nature"),
           list(nature = nat$nature, slope = nat$slope, slope_p = nat$slope_p))
@@ -335,7 +326,7 @@ function(req, res) {
   v <- fill_internal_na(series_vector(tr, s))
   v <- v[is.finite(v)]
   n <- length(v)
-  if (n < 4) return(list(available = FALSE, message_fr = "Trop peu d'observations pour estimer l'autocorrélation."))
+  if (n < 4) return(list(available = FALSE, message_fr = tr_("explore_too_few_obs_acf")))
 
   default_lag <- min(floor(10 * log10(n)), 3 * tr$period)
   lag_max <- suppressWarnings(as.integer(body$lag_max %||% default_lag))
@@ -435,7 +426,7 @@ function(req, res) {
   g <- .exp_guard(body, res, need_series = FALSE); if (!is.null(g$err)) return(g$err)
   sid <- g$sid
   ctx_mark_visited(sid, "explore")
-  ctx_log_decision(sid, "explore", "Exploration terminée : passage à la préparation.")
+  ctx_log_decision(sid, "explore", tr_("explore_decision_complete"))
   clean_for_json(list(ok = TRUE, journey = journey_states(sid)))
 }
 

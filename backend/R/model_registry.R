@@ -406,8 +406,12 @@ MODEL_REGISTRY <- list(
 # ==============================================================================
 
 MODULES_ORDER <- c("lissage", "univarie", "multivarie", "volatilite", "avance")
-MODULE_LABELS_FR <- c(lissage = "Lissage & tendance", univarie = "Univarié stochastique",
-                      multivarie = "Multivarié", volatilite = "Volatilité", avance = "Avancé")
+
+#' Intitulé d'un module dans la langue de la requête. NOM HÉRITÉ mis à la retraite :
+#' `MODULE_LABELS_FR` était une constante, donc figée au démarrage du serveur.
+module_label <- function(mod) {
+  if (mod %in% MODULES_ORDER) tr_(paste0("econ_module_", mod)) else mod
+}
 
 #' Retrouve une entrée du registre par id (NULL si absente).
 registry_find <- function(id) {
@@ -423,16 +427,57 @@ model_availability <- function(m) {
   if (length(missing) == 0) {
     list(available = TRUE, unavailable_reason_fr = NA_character_)
   } else {
-    list(available = FALSE, unavailable_reason_fr = sprintf(
-      "Modèle indisponible : le(s) paquet(s) R %s ne sont pas installés sur le serveur. Installez-les (install.packages) pour activer ce modèle.",
-      paste(sprintf("« %s »", missing), collapse = ", ")))
+    list(available = FALSE, unavailable_reason_fr = tr_(
+      "econ_model_unavailable",
+      paste(vapply(missing, function(p) tr_("econ_quoted", p), character(1)), collapse = ", ")))
   }
+}
+
+#' Applique la surcouche anglaise (MODEL_EN, catalogue i18n_msg_econometrics.R)
+#' à UNE entrée du registre. En français, l'entrée ressort telle quelle.
+#'
+#' Pourquoi ici, et pas dans MODEL_REGISTRY : ce registre est une constante
+#' évaluée au source du fichier, donc AVANT toute requête. Y écrire des tr_()
+#' figerait la langue au démarrage du serveur. registry_public(), elle, est
+#' appelée à chaque appel — c'est le seul endroit où la langue est connue.
+#' Un modèle sans entrée MODEL_EN reste en français : dégradation visible.
+model_localize <- function(m) {
+  if (!identical(lang_get(), "en")) return(m)
+  en <- MODEL_EN[[m$id]]
+  if (is.null(en)) return(m)
+  if (!is.null(en$label)) m$label_fr <- en$label
+  if (!is.null(en$notes)) m$notes_fr <- en$notes
+  if (!is.null(en$scale)) m$scale_fr <- en$scale
+  # Les vecteurs ne sont remplacés que s'ils ont la MÊME longueur : une traduction
+  # incomplète laisserait sinon disparaître des hypothèses ou des prérequis.
+  if (!is.null(en$hyp) && length(en$hyp) == length(m$hypotheses_fr %||% character(0)))
+    m$hypotheses_fr <- en$hyp
+  if (!is.null(en$pre) && length(en$pre) == length(m$prerequisites_fr %||% character(0)))
+    m$prerequisites_fr <- en$pre
+  if (!is.null(en$params) && length(m$params) > 0) {
+    m$params <- lapply(m$params, function(p) {
+      tp <- en$params[[p$name]]
+      if (is.null(tp)) return(p)
+      if (!is.null(tp$label)) p$label_fr <- tp$label
+      if (!is.null(tp$help)) p$help_fr <- tp$help
+      if (!is.null(tp$options) && !is.null(p$options)) {
+        p$options <- lapply(p$options, function(o) {
+          lbl <- tp$options[[as.character(o$value)]]
+          if (!is.null(lbl)) o$label_fr <- lbl
+          o
+        })
+      }
+      p
+    })
+  }
+  m
 }
 
 #' Registre PUBLIC (sérialisable) : métadonnée + disponibilité calculée à chaud,
 #' groupé par module dans l'ordre figé de la navbar.
 registry_public <- function() {
-  entries <- lapply(MODEL_REGISTRY, function(m) {
+  entries <- lapply(MODEL_REGISTRY, function(m0) {
+    m <- model_localize(m0)
     av <- model_availability(m)
     # `min_series` et `multivariate` font partie du contrat public : sans eux,
     # l'interface ne peut pas expliquer pourquoi un modèle exige plusieurs séries.
@@ -444,7 +489,7 @@ registry_public <- function() {
   })
   modules <- lapply(MODULES_ORDER, function(mod) {
     mods <- Filter(function(e) identical(e$module, mod), entries)
-    list(id = mod, label_fr = unname(MODULE_LABELS_FR[mod]), models = mods)
+    list(id = mod, label_fr = module_label(mod), models = mods)
   })
   list(modules = modules,
        n_models = length(entries),

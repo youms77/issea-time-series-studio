@@ -27,6 +27,7 @@
    en premier, le bouton n'apparaît qu'À CÔTÉ de lui).
    ========================================================================== */
 
+import { useTranslation } from 'react-i18next'
 import { FlaskConical } from 'lucide-react'
 import { cn } from './ui.jsx'
 import AiInterpretButton from './AiInterpretButton.jsx'
@@ -55,6 +56,7 @@ export default function TestCard({
   name, h0, h1, stats = [], pValue, reject, verdict, info = null,
   testId = null, aiInterpret = true,
 }) {
+  const { t } = useTranslation('common')
   const tone = reject ? 'var(--danger)' : 'var(--success)'
 
   // Faits transmis à l'assistant : EXACTEMENT ce que la carte affiche déjà, mis
@@ -65,8 +67,9 @@ export default function TestCard({
     h1 && { label_fr: 'H1', value_fr: h1 },
     ...stats.map((s) => ({ label_fr: s.label, value_fr: String(s.value) })),
     pValue != null && { label_fr: 'p-value', value_fr: fmtP(pValue) },
-    reject != null && { label_fr: 'Verdict', value_fr: reject ? 'H0 rejetée' : 'H0 non rejetée' },
-    verdict && { label_fr: 'Lecture', value_fr: verdict },
+    reject != null && { label_fr: t('test.verdictLabel'),
+                        value_fr: reject ? t('test.h0Rejected') : t('test.h0NotRejected') },
+    verdict && { label_fr: t('test.readingLabel'), value_fr: verdict },
   ].filter(Boolean)
 
   // Rien à interpréter sur une carte sans verdict ni hypothèses (ex. squelette
@@ -87,7 +90,7 @@ export default function TestCard({
             kind="test"
             id={testId || slugify(name)}
             facts={aiFacts}
-            label={`Interpréter : ${name || 'ce test'}`}
+            label={t('test.interpret', { name: name || t('test.thisTest') })}
           />
         )}
       </header>
@@ -123,7 +126,9 @@ export default function TestCard({
             style={{ borderLeft: `3px solid ${tone}` }}
           >
             <span className={cn('font-semibold shrink-0')} style={{ color: tone }}>
-              {reject ? 'H0 rejetée' : 'H0 non rejetée'} :
+              {/* Le deux-points est précédé d'une espace fine en français, de rien
+                  en anglais : la ponctuation fait partie de la traduction. */}
+              {reject ? t('test.h0Rejected') : t('test.h0NotRejected')}{t('test.labelSeparator')}
             </span>
             <span className="text-muted">{verdict}</span>
           </div>

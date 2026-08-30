@@ -1,0 +1,62 @@
+{
+  "page": {
+    "description": "Le rapport est généré à partir de la mémoire d'analyse : constats, transformations, tests, modèles retenus, et les décisions qui y ont mené.",
+    "descriptionWithDataset": "{{dataset}}. Le rapport est généré à partir de la mémoire d'analyse : constats, transformations, tests, modèles retenus, et les décisions qui y ont mené."
+  },
+  "error": {
+    "noSession": "Aucune session active : importez d'abord vos données.",
+    "loadFailed": "Le plan du rapport n'a pas pu être chargé.",
+    "unavailable": "Rapport indisponible",
+    "buildFailed": "La génération du rapport a échoué.",
+    "buildTitle": "Génération impossible",
+    "downloadFailed": "Le téléchargement a échoué."
+  },
+  "gaps": {
+    "title": "Rapport partiel"
+  },
+  "toast": {
+    "ready": "Rapport prêt : {{filename}} ({{count}} section incluse).",
+    "ready_other": "Rapport prêt : {{filename}} ({{count}} sections incluses)."
+  },
+  "noSection": "Sélectionnez au moins une section : un rapport vide n'aurait rien à restituer.",
+  "credible": {
+    "title": "Ce qui rend ce rapport crédible",
+    "text": "Le rapport retrace aussi vos décisions et les limites de l'analyse. Un travail qui énonce ses réserves se discute ; un travail qui les tait se soupçonne."
+  },
+  "summary": {
+    "heading": "L'analyse en quelques lignes",
+    "title": "Résumé du parcours",
+    "rationale": "Le rapport est le témoin du parcours, pas une seconde analyse : il restitue ce qui a été établi, dans l'état où cela a été établi.",
+    "coverage": "Le parcours couvre {{done}} section(s) sur {{applicable}} applicable(s){{partial}}{{absent}}.",
+    "coveragePartial": ", {{count}} restant partielle",
+    "coveragePartial_other": ", {{count}} restant partielles",
+    "coverageAbsent": " et {{count}} non couverte",
+    "coverageAbsent_other": " et {{count}} non couvertes",
+    "noRecompute": "Chaque chiffre du rapport provient des calculs déjà effectués : le document ne relance aucune estimation.",
+    "absentAnnounced": "Les sections non couvertes sont annoncées comme telles : un lecteur saura que rien n'a été omis par inadvertance.",
+    "na": "{{count}} section est sans objet pour cette analyse : elle est signalée comme telle, et non comptée comme une lacune.",
+    "na_other": "{{count}} sections sont sans objet pour cette analyse : elles sont signalées comme telles, et non comptées comme des lacunes."
+  },
+  "plan": {
+    "title": "Plan du rapport",
+    "headerTitle": "En-tête du document",
+    "titleLabel": "Titre",
+    "titleHint": "Laissez vide pour un titre construit à partir du jeu de données",
+    "titlePlaceholder": "Analyse de série temporelle",
+    "authorLabel": "Auteur",
+    "authorHint": "Figure sous le titre ; facultatif",
+    "authorPlaceholder": "Votre nom"
+  },
+  "formats": {
+    "title": "Générer le rapport",
+    "recommended": "Recommandé",
+    "unavailable": "Indisponible",
+    "build": "Générer le rapport",
+    "rebuild": "Régénérer",
+    "download": "Télécharger",
+    "buildingNote": "Rendu des graphiques en cours ; cela peut prendre quelques secondes.",
+    "sizeBytes": "{{n}} o",
+    "sizeKb": "{{n}} Ko",
+    "sizeMb": "{{n}} Mo"
+  }
+}

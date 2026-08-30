@@ -12,7 +12,12 @@
 # model_availability), import_helpers.R (%||%).
 # ==============================================================================
 
-PRESET_LABELS_FR <- c(rapide = "Rapide", equilibre = "Équilibré", precis = "Précis")
+# I18N : ce fichier EST la source FRANÇAISE du registre ML (libellés, hypothèses,
+# limites, paramètres). ML_MODEL_REGISTRY étant une constante évaluée au source(),
+# donc AVANT toute requête, aucun tr_() ne peut y figurer sans figer la langue au
+# démarrage du serveur. La surcouche anglaise vit dans i18n_msg_ml.R
+# (ML_MODEL_EN + ml_model_localize), appliquée par ml_registry_public() à chaque
+# requête. Les libellés de préréglage suivent la même logique : ml_preset_label().
 
 #' Construit une entrée du registre ML.
 .mlm <- function(id, label_fr, engine, requires_pkgs = character(0),
@@ -118,11 +123,11 @@ ml_registry_find <- function(id) {
 #' Registre PUBLIC (sérialisable) : métadonnée + disponibilité + préréglages,
 #' groupés sous un unique module "ml" (pas de navbar ici, page à 4 blocs).
 ml_registry_public <- function() {
-  entries <- lapply(ML_MODEL_REGISTRY, function(m) {
+  entries <- lapply(ML_MODEL_REGISTRY, function(m0) {
+    m <- ml_model_localize(m0)
     av <- model_availability(m)
     preset_list <- lapply(names(m$presets), function(pid) {
-      list(id = pid, label_fr = unname(PRESET_LABELS_FR[pid]) %||% pid,
-           values = m$presets[[pid]])
+      list(id = pid, label_fr = ml_preset_label(pid), values = m$presets[[pid]])
     })
     c(m[c("id", "label_fr", "engine", "hypotheses_fr", "limits_fr", "params", "notes_fr")],
       list(available = av$available, unavailable_reason_fr = av$unavailable_reason_fr,

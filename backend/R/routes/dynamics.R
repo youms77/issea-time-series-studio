@@ -48,7 +48,7 @@
   if (!isTRUE(body$replot)) return(NULL)
   cd <- store_get(sid, .dyn_plot_key(what))
   if (is.null(cd)) return(clean_for_json(list(available = TRUE, ok = FALSE, replot = TRUE,
-    message_fr = "Rien à redessiner : ce résultat n'est plus en mémoire.")))
+    message_fr = tr_("dyn_nothing_to_replot"))))
   clean_for_json(list(available = TRUE, ok = TRUE, replot = TRUE,
     svg = render(cd), width = w, height = h))
 }
@@ -65,7 +65,7 @@
 
 #' Méta communes journalisées à chaque volet (rappelées par ⑤ et le rapport).
 .dyn_meta <- function(rec, vr) list(
-  model_fr = rec$meta$label_fr %||% rec$model_id,
+  model_fr = dyn_run_label(rec),
   representation_fr = vr$representation_fr,
   scale_fr = vr$scale_fr,
   order_fr = vr$order_fr)
@@ -86,7 +86,7 @@ function(req, res) {
   if (is.null(sid) || !session_exists(sid)) {
     res$status <- 404
     return(list(error = TRUE,
-                message_fr = "Session introuvable ou expirée. Importez de nouveau vos données."))
+                message_fr = tr_("dyn_session_expired")))
   }
   sp <- stationarity_prepared(sid)
   ctx <- ctx_get(sid)
@@ -127,9 +127,8 @@ function(req, res) {
     runs = runs,
     n_models = length(models),
     locked_reason_fr = if (length(runs) > 0) NA_character_
-      else if (length(models) == 0)
-        "Aucun modèle n'a encore été estimé. L'analyse dynamique décrit les interactions entre PLUSIEURS variables : estimez d'abord un VAR ou un VECM dans le module Multivarié de l'étape 5."
-      else "Les modèles estimés sont univariés. L'analyse dynamique exige un modèle de système : estimez un VAR ou un VECM dans le module Multivarié de l'étape 5.",
+      else if (length(models) == 0) tr_("dyn_locked_no_model")
+      else tr_("dyn_locked_univariate"),
     dynamics = ctx$dynamics %||% list()))
 }
 
@@ -167,8 +166,7 @@ function(req, res) {
                   error = function(e) e)
   if (inherits(out, "error")) {
     res$status <- 400
-    return(list(error = TRUE, message_fr = sprintf(
-      "Le calcul des réponses aux impulsions a échoué : %s", conditionMessage(out))))
+    return(list(error = TRUE, message_fr = tr_("dyn_irf_failed", conditionMessage(out))))
   }
 
   # Données du graphique mémorisées puis rendues : le redessin repartira
@@ -190,10 +188,9 @@ function(req, res) {
     order_fr = vr$order_fr, reordered = vr$reordered,
     ortho = out$ortho, cumulative = out$cumulative, n_ahead = n_ahead,
     runs = runs, ci = out$ci, shock_fr = out$shock_fr,
-    identification_fr = if (out$ortho) sprintf(
-        "Les chocs sont orthogonalisés par la décomposition de Cholesky dans l'ordre : %s. Cet ordre est une HYPOTHÈSE : « %s » est supposée ne réagir dans la période à aucune autre, et « %s » réagir à toutes. Changez-le pour éprouver la robustesse des réponses.",
-        vr$order_fr, vr$labels[1], vr$labels[vr$K])
-      else "Sans orthogonalisation, l'ordre des variables n'intervient pas : le choc porte sur l'innovation de forme réduite d'une seule variable, en ignorant sa corrélation avec les autres.",
+    identification_fr = if (out$ortho)
+        tr_("dyn_identification_ortho", vr$order_fr, vr$labels[1], vr$labels[vr$K])
+      else tr_("dyn_identification_none"),
     rows = out$rows, pairs = out$pairs,
     svg = svg, width = w, height = h))
 }
@@ -222,8 +219,7 @@ function(req, res) {
   out <- tryCatch(dyn_fevd(vr, n_ahead), error = function(e) e)
   if (inherits(out, "error")) {
     res$status <- 400
-    return(list(error = TRUE, message_fr = sprintf(
-      "Le calcul de la décomposition de la variance a échoué : %s", conditionMessage(out))))
+    return(list(error = TRUE, message_fr = tr_("dyn_fevd_failed", conditionMessage(out))))
   }
 
   store_set(g$sid, .dyn_plot_key("fevd"), list(rows = out$rows))
@@ -239,8 +235,7 @@ function(req, res) {
     model_fr = meta$model_fr, representation_fr = vr$representation_fr,
     order = as.list(vr$series), order_labels = as.list(vr$labels), order_fr = vr$order_fr,
     n_ahead = n_ahead, rows = out$rows, readings = out$readings,
-    identification_fr = sprintf(
-      "Une décomposition de variance n'a de sens qu'entre chocs NON corrélés : elle est donc toujours orthogonalisée, et dépend de l'ordre de Cholesky retenu (%s).", vr$order_fr),
+    identification_fr = tr_("dyn_fevd_identification", vr$order_fr),
     svg = svg, width = w, height = h))
 }
 
@@ -261,21 +256,21 @@ function(req, res) {
   effect <- as.character(body$effect %||% "")[1]
   if (is.na(dyn_idx(vr, cause)) || is.na(dyn_idx(vr, effect)) || identical(cause, effect)) {
     res$status <- 400
-    return(list(error = TRUE, message_fr = "Indiquez deux variables DISTINCTES du système : une cause présumée et une variable expliquée."))
+    return(list(error = TRUE, message_fr = tr_("dyn_granger_distinct")))
   }
   aux <- if (isTRUE(vr$is_vecm)) dyn_ty_aux(g$sp, vr$series, vr$p) else NULL
   if (isTRUE(vr$is_vecm) && is.null(aux)) {
     res$status <- 400
-    return(list(error = TRUE, message_fr = "Le VAR de niveau nécessaire au test de Granger sur un VECM n'a pas pu être estimé (échantillon trop court pour le nombre de retards requis)."))
+    return(list(error = TRUE, message_fr = tr_("dyn_granger_var_failed")))
   }
   out <- dyn_granger_pair(vr, cause, effect, aux)
   if (is.null(out)) {
     res$status <- 400
-    return(list(error = TRUE, message_fr = "Le test de Granger n'a pas pu être calculé sur cette paire."))
+    return(list(error = TRUE, message_fr = tr_("dyn_granger_pair_failed")))
   }
   ctx_mark_visited(g$sid, "dynamics")
   clean_for_json(c(list(available = TRUE, run_id = g$run_id), out,
-    list(warning_fr = "Précédence prédictive ≠ causalité structurelle.")))
+    list(warning_fr = tr_("dyn_granger_short_warning"))))
 }
 
 #* Tableau croisé complet : toutes les paires ordonnées (cause ≠ effet).
@@ -290,8 +285,8 @@ function(req, res) {
   if (inherits(out, "error") || is.null(out)) {
     res$status <- 400
     return(list(error = TRUE, message_fr = if (inherits(out, "error"))
-      sprintf("Le tableau de causalité n'a pas pu être calculé : %s", conditionMessage(out))
-      else "Le VAR de niveau nécessaire au test de Granger sur un VECM n'a pas pu être estimé (échantillon trop court pour le nombre de retards requis)."))
+      tr_("dyn_granger_table_failed", conditionMessage(out))
+      else tr_("dyn_granger_var_failed")))
   }
 
   meta <- .dyn_meta(g$rec, vr)
@@ -307,9 +302,8 @@ function(req, res) {
     variables = as.list(vr$series), variable_labels = as.list(vr$labels),
     cells = out$cells, n_tests = out$n_tests, n_significant = out$n_significant,
     toda_yamamoto = out$toda_yamamoto,
-    method_fr = if (out$toda_yamamoto)
-        sprintf("Modèle à variables non stationnaires cointégrées : la statistique de Wald usuelle sur les retards de niveau n'aurait pas de loi du χ² valide. On applique la procédure de Toda-Yamamoto (VAR de niveau à %d retards, dont 1 excédentaire non testé).", vr$p + 1L)
-      else "Test de Fisher de nullité conjointe des retards de la variable causale dans l'équation de la variable expliquée.",
+    method_fr = if (out$toda_yamamoto) tr_("dyn_granger_method_toda_note", vr$p + 1L)
+      else tr_("dyn_granger_method_f_note"),
     summary_fr = out$summary_fr, warning_fr = out$warning_fr))
 }
 
@@ -344,8 +338,7 @@ function(req, res) {
   out <- tryCatch(dyn_scenario(g$sid, g$sp, vr, shocks, h), error = function(e) e)
   if (inherits(out, "error")) {
     res$status <- 400
-    return(list(error = TRUE, message_fr = sprintf("La simulation a échoué : %s",
-                                                   conditionMessage(out))))
+    return(list(error = TRUE, message_fr = tr_("dyn_scenario_failed", conditionMessage(out))))
   }
   if (!is.null(out$err_fr)) {
     res$status <- 400
@@ -365,7 +358,7 @@ function(req, res) {
     at = format(Sys.time(), "%Y-%m-%dT%H:%M:%S")))
   for (k in names(meta)) if (!is.null(meta[[k]])) dyn_ctx_put(g$sid, k, meta[[k]])
   ctx_mark_visited(g$sid, "dynamics")
-  ctx_log_decision(g$sid, "dynamics", sprintf("Scénario simulé sur %s : %s.",
+  ctx_log_decision(g$sid, "dynamics", tr_("dyn_log_scenario",
     meta$model_fr, out$shocks_fr))
 
   clean_for_json(list(available = TRUE, run_id = g$run_id,
@@ -391,7 +384,7 @@ function(sid, res) {
   if (!session_exists(sid)) {
     res$status <- 404
     return(list(error = TRUE,
-                message_fr = "Session introuvable ou expirée. Importez de nouvelles données."))
+                message_fr = tr_("dyn_session_expired_new")))
   }
   clean_for_json(dyn_interpretation_scaffold(sid))
 }

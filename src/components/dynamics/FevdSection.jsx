@@ -10,6 +10,7 @@
    raconteraient deux systèmes différents). Il est rappelé, avec un renvoi.
    ========================================================================== */
 
+import { useTranslation } from 'react-i18next'
 import { Layers, Play } from 'lucide-react'
 import { Card, CardBody, CardHeader, Button, Select, Label, Alert, Badge } from '../shared/ui.jsx'
 import InfoPopover from '../shared/InfoPopover.jsx'
@@ -19,6 +20,7 @@ import { dynamicsInfo } from '../../content/dynamicsInfo.js'
 import { asArray } from '../econometrics/util.js'
 
 export default function FevdSection({ nAhead, onNAheadChange, onRun, result, loading, error, orderFr }) {
+  const { t } = useTranslation('dynamics')
   const rows = asArray(result?.rows)
   const readings = asArray(result?.readings)
 
@@ -37,17 +39,17 @@ export default function FevdSection({ nAhead, onNAheadChange, onRun, result, loa
     return row
   })
   const columns = [
-    { key: 'variable', label: 'Variance de', type: 'text' },
-    { key: 'horizon', label: 'Horizon', type: 'numeric' },
-    ...impulses.map((imp) => ({ key: imp, label: `Chocs ${imp} (%)`, type: 'numeric' })),
+    { key: 'variable', label: t('fevd.colVariance'), type: 'text' },
+    { key: 'horizon', label: t('fevd.colHorizon'), type: 'numeric' },
+    ...impulses.map((imp) => ({ key: imp, label: t('fevd.colShocks', { name: imp }), type: 'numeric' })),
   ]
 
   return (
     <Card>
-      <CardHeader aside={result && <Badge tone="neutral">Orthogonalisée</Badge>}>
+      <CardHeader aside={result && <Badge tone="neutral">{t('fevd.orthogonalized')}</Badge>}>
         <span className="inline-flex items-center gap-2">
           <Layers size={14} strokeWidth={1.9} className="text-accent" />
-          Décomposition de la variance
+          {t('fevd.title')}
           <InfoPopover entry={dynamicsInfo.fevd} />
         </span>
       </CardHeader>
@@ -55,21 +57,21 @@ export default function FevdSection({ nAhead, onNAheadChange, onRun, result, loa
       <CardBody className="space-y-4">
         <div className="grid grid-cols-1 sm:grid-cols-[160px_1fr] gap-3 items-end">
           <div>
-            <Label htmlFor="fevd-h" hint="Périodes">Horizon</Label>
+            <Label htmlFor="fevd-h" hint={t('fevd.horizonHint')}>{t('fevd.horizon')}</Label>
             <Select id="fevd-h" value={String(nAhead)} onChange={(e) => onNAheadChange(Number(e.target.value))}>
               {[6, 12, 18, 24, 36, 48].map((h) => <option key={h} value={h}>{h}</option>)}
             </Select>
           </div>
           <div>
-            <Button icon={Play} loading={loading} onClick={onRun}>Décomposer la variance</Button>
+            <Button icon={Play} loading={loading} onClick={onRun}>{t('fevd.run')}</Button>
           </div>
         </div>
 
-        {error && <Alert tone="danger" title="Calcul impossible">{error}</Alert>}
+        {error && <Alert tone="danger" title={t('fevd.errorTitle')}>{error}</Alert>}
 
         <SvgFrame
           svg={result?.svg} loading={loading} height={320}
-          message="Lancez la décomposition : chaque aire montre la part de l’imprévisibilité d’une variable attribuable aux chocs de chaque autre."
+          message={t('fevd.placeholder')}
         />
 
         {/* Lecture FR automatique, sous le graphique */}
@@ -85,13 +87,13 @@ export default function FevdSection({ nAhead, onNAheadChange, onRun, result, loa
 
         {result?.identification_fr && (
           <p className="text-[11.5px] text-subtle leading-snug">
-            {result.identification_fr} Cet ordre se règle dans les options avancées du volet ①.
+            {result.identification_fr} {t('fevd.orderNote')}
           </p>
         )}
 
         {tableRows.length > 0 && (
           <div>
-            <h4 className="text-[13px] font-semibold text-fg mb-2">Table des parts de variance</h4>
+            <h4 className="text-[13px] font-semibold text-fg mb-2">{t('fevd.tableTitle')}</h4>
             <DataGrid columns={columns} rows={tableRows} maxHeight={280} dense />
           </div>
         )}

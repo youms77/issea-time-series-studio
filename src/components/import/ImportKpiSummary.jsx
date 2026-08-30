@@ -8,6 +8,7 @@
    verdict de saisonnalité inventé (ça, c'est le rôle de l'étape Exploration).
    ========================================================================== */
 
+import { useTranslation } from 'react-i18next'
 import { Layers, Hash, CalendarClock, AlertTriangle, Lock } from 'lucide-react'
 import { cn } from '../shared/ui.jsx'
 
@@ -23,6 +24,7 @@ function formatPeriodBound(dateStr, freq) {
 }
 
 export default function ImportKpiSummary({ configureResult, reserveResult }) {
+  const { t } = useTranslation('import')
   if (!configureResult) return null
 
   const seriesEntries = Object.entries(configureResult.series)
@@ -33,38 +35,38 @@ export default function ImportKpiSummary({ configureResult, reserveResult }) {
   const tiles = [
     {
       icon: Layers,
-      label: nSeries > 1 ? 'Séries retenues' : 'Série retenue',
-      value: nSeries > 1 ? `${nSeries} séries` : seriesEntries[0]?.[1],
+      label: nSeries > 1 ? t('kpi.seriesRetainedMany') : t('kpi.seriesRetainedOne'),
+      value: nSeries > 1 ? t('kpi.seriesCountShort', { count: nSeries }) : seriesEntries[0]?.[1],
       detail: nSeries > 1 && nSeries <= 4 ? seriesEntries.map(([, label]) => label).join(' · ') : null,
     },
     {
       icon: Hash,
-      label: 'Observations',
+      label: t('kpi.observationsLabel'),
       value: `${configureResult.n_obs}`,
       detail: `${formatPeriodBound(configureResult.start, configureResult.frequency)} → ${formatPeriodBound(configureResult.end, configureResult.frequency)}`,
     },
     {
       icon: CalendarClock,
-      label: 'Fréquence',
+      label: t('kpi.frequencyLabel'),
       value: configureResult.frequency_fr,
-      detail: cycle && cycle > 1 ? `cycle de ${cycle} périodes / an` : null,
+      detail: cycle && cycle > 1 ? t('kpi.cyclePerYear', { count: cycle }) : null,
     },
     {
       icon: AlertTriangle,
-      label: 'Valeurs manquantes',
-      value: nMissing > 0 ? `${nMissing}` : 'Aucune',
-      detail: nMissing > 0 ? "sera traité à l'étape Préparation" : null,
+      label: t('kpi.missingLabel'),
+      value: nMissing > 0 ? `${nMissing}` : t('kpi.missingNone'),
+      detail: nMissing > 0 ? t('kpi.missingDetail') : null,
       tone: nMissing > 0 ? 'warning' : 'neutral',
     },
     {
       icon: Lock,
-      label: 'Jeu de test',
+      label: t('kpi.testSetLabel'),
       value: !reserveResult
-        ? 'à définir'
+        ? t('kpi.testSetToDefine')
         : reserveResult.h > 0
-          ? `${reserveResult.h} obs.`
-          : 'Aucun',
-      detail: reserveResult?.h > 0 ? `dès ${formatPeriodBound(reserveResult.test_start, configureResult.frequency)}` : null,
+          ? t('kpi.testSetObs', { count: reserveResult.h })
+          : t('kpi.testSetNone'),
+      detail: reserveResult?.h > 0 ? t('kpi.testSetFrom', { date: formatPeriodBound(reserveResult.test_start, configureResult.frequency) }) : null,
       tone: reserveResult ? 'accent' : 'neutral',
     },
   ]
@@ -72,7 +74,7 @@ export default function ImportKpiSummary({ configureResult, reserveResult }) {
   return (
     <div className="rounded-token-md border border-border bg-surface shadow-token-sm">
       <header className="px-5 py-3.5 border-b border-border">
-        <h3 className="text-[14px] font-semibold text-fg">Aperçu du jeu de données final</h3>
+        <h3 className="text-[14px] font-semibold text-fg">{t('kpi.title')}</h3>
       </header>
       <div className="p-5 grid grid-cols-2 lg:grid-cols-5 gap-3">
         {tiles.map((t, i) => (

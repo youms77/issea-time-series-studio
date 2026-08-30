@@ -1,0 +1,119 @@
+# Construit l'image du conteneur et la publie sur le registre de GitHub.
+#
+# Pourquoi construire ici plutôt que chez l'hébergeur : les journaux sont
+# lisibles depuis `gh run view --log-failed`, les couches sont mises en cache
+# d'une exécution à l'autre, et l'hébergeur n'a plus qu'à tirer une image déjà
+# prête. La construction ne consomme donc RIEN sur la connexion du développeur,
+# ce qui compte : cette image installe une quarantaine de paquets R.
+
+name: Image Docker
+
+on:
+  push:
+    branches: [main]
+    paths-ignore:
+      - '**.md'
+      - 'docs/**'
+  workflow_dispatch:
+
+env:
+  REGISTRY: ghcr.io
+  IMAGE_NAME: ${{ github.repository }}
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    # Une image R part de zéro en une vingtaine de minutes. Le plafond par
+    # défaut (360 min) laisserait un travail bloqué tourner six heures.
+    timeout-minutes: 90
+    permissions:
+      contents: read
+      packages: write
+
+    steps:
+      - name: Récupérer le dépôt
+        uses: actions/checkout@v4
+
+      - name: Préparer Buildx
+        uses: docker/setup-buildx-action@v3
+
+      - name: S'authentifier auprès de ghcr.io
+        uses: docker/login-action@v3
+        with:
+          registry: ${{ env.REGISTRY }}
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Calculer les étiquettes
+        id: meta
+        uses: docker/metadata-action@v5
+        with:
+          images: ${{ env.REGISTRY }}/${{ env.IMAGE_NAME }}
+          tags: |
+            type=raw,value=latest
+            type=sha,format=short
+
+      - name: Construire et publier
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          push: true
+          tags: ${{ steps.meta.outputs.tags }}
+          labels: ${{ steps.meta.outputs.labels }}
+          # Sans ce cache, chaque poussée réinstalle les quarante paquets R.
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
+
+      - name: Vérifier que l'image démarre et répond
+        run: |
+          docker run -d --name verif -p 7860:7860 \
+            -e TS_JWT_SECRET=secret-de-verification-jetable \
+            -e TS_DEMO_EMAIL=demo@issea.test \
+            -e TS_DEMO_PASSWORD=demo-verification \
+            ${{ env.REGISTRY }}/${{ env.IMAGE_NAME }}:latest
+
+          # R démarre lentement : plumber source une cinquantaine de fichiers
+          # avant d'écouter. On laisse cinq minutes, par pas de cinq secondes.
+          for i in $(seq 1 60); do
+            if curl -fsS http://localhost:7860/api/health > /tmp/health.json; then
+              echo "L'API répond :"
+              cat /tmp/health.json
+              echo
+
+              # Le frontend doit être DANS l'image, sinon le conteneur servirait
+              # une API nue et la page d'accueil serait vide.
+              grep -q '"frontend_bundled":true' /tmp/health.json \
+                || { echo "ERREUR : dist/ absent de l'image"; exit 1; }
+
+              curl -fsS http://localhost:7860/ | grep -qi '<div id="root">' \
+                || { echo "ERREUR : la page d'accueil ne contient pas la racine React"; exit 1; }
+
+              # Le compte de démonstration doit exister ET pouvoir se connecter :
+              # cela vérifie d'un coup la base SQLite, le hachage sodium et la
+              # signature des jetons, à l'intérieur du conteneur.
+              curl -fsS -X POST http://localhost:7860/api/auth/login \
+                -H "Content-Type: application/json" \
+                -d '{"email":"demo@issea.test","password":"demo-verification"}' \
+                | grep -q '"token"' \
+                || { echo "ERREUR : le compte de démonstration ne se connecte pas"; exit 1; }
+
+              echo "Vérification réussie."
+              exit 0
+            fi
+            sleep 5
+          done
+          echo "ERREUR : l'API n'a pas répondu en 300 secondes."
+          docker logs verif
+          exit 1
+
+      - name: Journal du conteneur en cas d'échec
+        if: failure()
+        run: docker logs verif || true
+
+      - name: Taille de l'image
+        # Chiffre à reporter dans ETAT_DU_CHANTIER.md : c'est lui qui décide
+        # quels hébergeurs restent possibles.
+        run: |
+          docker image inspect ${{ env.REGISTRY }}/${{ env.IMAGE_NAME }}:latest \
+            --format '{{.Size}}' \
+            | awk '{printf "Taille décompressée de l image : %.2f Go\n", $1/1024/1024/1024}'

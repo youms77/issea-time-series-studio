@@ -21,6 +21,7 @@
    ========================================================================== */
 
 import { useEffect, useMemo, useState } from 'react'
+import { useTranslation } from 'react-i18next'
 import { ShieldCheck, CornerDownRight, FlaskConical } from 'lucide-react'
 import { Card, CardHeader, CardBody, Button, Badge } from '../shared/ui.jsx'
 import TestCard from '../shared/TestCard.jsx'
@@ -29,7 +30,7 @@ import InfoPopover from '../shared/InfoPopover.jsx'
 import { useChartDims } from '../shared/ChartFrame.jsx'
 import { econometricsInfo } from '../../content/econometricsInfo.js'
 import { api } from '../../lib/api.js'
-import { asArray, statusTone, hypothesisTone, HYPOTHESIS_LABELS } from './util.js'
+import { asArray, statusTone, hypothesisTone, hypothesisLabel, hypothesisStatusLabel, hypothesisStatusOneLabel } from './util.js'
 
 const INFO_FOR = {
   ljung_box: econometricsInfo.ljung_box, portmanteau: econometricsInfo.portmanteau_mv,
@@ -46,16 +47,10 @@ const INFO_FOR = {
 
 /* Légendes des graphiques de diagnostic. Elles étaient écrites une par une dans
    le JSX, si bien que tout nouveau graphique restait invisible tant qu'on n'avait
-   pas ajouté sa <figure>. La table + la boucle règlent le problème une fois. */
-const SVG_CAPTIONS = {
-  resid_acf: 'ACF des résidus',
-  qq: 'QQ-plot (normalité)',
-  hist: 'Histogramme & densité des résidus',
-  cusum: 'CUSUM (stabilité)',
-  inverse_roots: 'Racines inverses et cercle unité',
-  stability: 'Modules des racines (stabilité)',
-  regimes: 'Probabilités de régime',
-}
+   pas ajouté sa <figure>. La table + la boucle règlent le problème une fois.
+   Seules les CLÉS connues portent une légende traduite ; un graphique inattendu
+   s'affiche sous son identifiant, comme avant. */
+const SVG_CAPTION_KEYS = ['resid_acf', 'qq', 'hist', 'cusum', 'inverse_roots', 'stability', 'regimes']
 /* Un champ numerique du backend peut arriver en chaine : on le ramene a un
    nombre, ou a null. Ne jamais presumer la forme d'un champ backend. */
 const numOrNull = (v) => {
@@ -67,6 +62,7 @@ const SVG_ORDER = ['inverse_roots', 'resid_acf', 'qq', 'hist', 'cusum', 'stabili
 const MULTI_EQ_SVG = new Set(['resid_acf', 'qq', 'cusum', 'hist'])
 
 export default function DiagnosticsSection({ sid, runId, theme, onStatus }) {
+  const { t } = useTranslation('econometrics')
   const [status, setStatus] = useState('idle') // idle | loading | done
   const [data, setData] = useState(null)
   const [error, setError] = useState(null)
@@ -103,7 +99,7 @@ export default function DiagnosticsSection({ sid, runId, theme, onStatus }) {
       setData(r); setStatus('done')
       onStatus?.(r.global_status)
     } catch (e) {
-      setError(e?.message || 'La vérification des hypothèses a échoué.')
+      setError(e?.message || t('diagnostics.verifyError'))
       if (!withConfirmation) setStatus('idle')
     } finally {
       setConfirming(false)
@@ -145,11 +141,11 @@ export default function DiagnosticsSection({ sid, runId, theme, onStatus }) {
         aside={
           <span className="flex items-center gap-2">
             <InfoPopover entry={econometricsInfo.hypotheses_validation} />
-            <InfoPopover entry={econometricsInfo.cascade_confirmation} label="Pourquoi un second test" />
+            <InfoPopover entry={econometricsInfo.cascade_confirmation} label={t('diagnostics.whySecondTest')} />
           </span>
         }
       >
-        Validation des hypothèses
+        {t('diagnostics.title')}
       </CardHeader>
       <CardBody className="space-y-4">
         {/* Sonde de mesure : même grille que les graphiques à venir, donc même
@@ -164,13 +160,10 @@ export default function DiagnosticsSection({ sid, runId, theme, onStatus }) {
         {status !== 'done' && (
           <div className="flex items-center justify-between gap-4 flex-wrap">
             <p className="text-[13px] text-muted leading-relaxed max-w-xl">
-              Les hypothèses d’un modèle se vérifient sur ses résidus, après estimation : autocorrélation,
-              normalité, homoscédasticité, stabilité. Chacune a son test, et les graphiques les éclairent.
-              Si l’un d’eux rejette, vous pourrez ensuite lancer une contre-épreuve. Un avertissement
-              n’empêche pas de continuer.
+              {t('diagnostics.intro')}
             </p>
             <Button icon={ShieldCheck} variant="secondary" loading={status === 'loading'} onClick={() => verify(false)}>
-              Vérifier les hypothèses
+              {t('diagnostics.verify')}
             </Button>
           </div>
         )}
@@ -179,22 +172,22 @@ export default function DiagnosticsSection({ sid, runId, theme, onStatus }) {
         {status === 'done' && data && (
           <>
             <div className="flex items-center gap-2.5 flex-wrap">
-              <Badge tone={statusTone(data.global_status)}>Hypothèses {data.global_status}</Badge>
+              <Badge tone={statusTone(data.global_status)}>{t('diagnostics.globalBadge', { status: hypothesisStatusLabel(data.global_status) })}</Badge>
               <p className="text-[12.5px] text-muted flex-1 min-w-[200px]">{data.global_fr}</p>
-              <Button size="sm" variant="ghost" onClick={() => verify(false)} loading={status === 'loading'}>Revérifier</Button>
+              <Button size="sm" variant="ghost" onClick={() => verify(false)} loading={status === 'loading'}>{t('diagnostics.reverify')}</Button>
             </div>
 
             {/* Une hypothèse par badge : le statut global agrège quatre questions
                 différentes, et savoir LAQUELLE tient change ce qu'on fait ensuite. */}
             {byHypothesis && (
               <div className="flex flex-wrap gap-2 rounded-token bg-surface-2 px-3.5 py-3">
-                {Object.entries(HYPOTHESIS_LABELS).map(([key, label]) => {
+                {['autocorrelation', 'normalite', 'homoscedasticite', 'stabilite'].map((key) => {
                   const st = byHypothesis[key]
                   if (!st) return null
                   return (
                     <span key={key} className="inline-flex items-center gap-1.5 text-[12px] text-muted">
-                      {label}
-                      <Badge tone={hypothesisTone(st)}>{st}</Badge>
+                      {hypothesisLabel(key)}
+                      <Badge tone={hypothesisTone(st)}>{hypothesisStatusOneLabel(st)}</Badge>
                     </span>
                   )
                 })}
@@ -225,7 +218,7 @@ export default function DiagnosticsSection({ sid, runId, theme, onStatus }) {
                 {figures.map(([key, svg]) => (
                   <figure key={key}>
                     <figcaption className="text-[12px] text-muted mb-1.5">
-                      {SVG_CAPTIONS[key] || key}
+                      {SVG_CAPTION_KEYS.includes(key) ? t(`diagnostics.captions.${key}`) : key}
                       {eqLabel && MULTI_EQ_SVG.has(key) ? ` · ${eqLabel}` : ''}
                     </figcaption>
                     <SvgFrame svg={svg} height={220} />
@@ -244,10 +237,9 @@ export default function DiagnosticsSection({ sid, runId, theme, onStatus }) {
               >
                 <p className="text-[12.5px] text-muted leading-relaxed max-w-2xl">
                   {nPending > 1
-                    ? `${nPending} tests principaux rejettent leur hypothèse.`
-                    : 'Un test principal rejette son hypothèse.'}{' '}
-                  Un rejet à 5 % arrive une fois sur vingt même quand tout va bien : un second test, d’une autre
-                  famille et choisi pour votre échantillon, dira si celui-ci tient.
+                    ? t('diagnostics.pendingMany', { count: nPending })
+                    : t('diagnostics.pendingOne')}{' '}
+                  {t('diagnostics.pendingRest')}
                 </p>
                 <Button
                   icon={FlaskConical}
@@ -256,7 +248,7 @@ export default function DiagnosticsSection({ sid, runId, theme, onStatus }) {
                   loading={confirming}
                   onClick={() => verify(true)}
                 >
-                  Lancer les tests de confirmation
+                  {t('diagnostics.runConfirmations')}
                 </Button>
               </div>
             )}
@@ -265,14 +257,14 @@ export default function DiagnosticsSection({ sid, runId, theme, onStatus }) {
               <div className="pt-1">
                 <div className="flex items-center gap-1.5 eyebrow mb-3">
                   <CornerDownRight size={12} strokeWidth={2} />
-                  Tests de confirmation
+                  {t('diagnostics.confirmationsTitle')}
                 </div>
                 <div className="grid grid-cols-1 lg:grid-cols-2 gap-4 items-start">
                   {confirmations.map((c) => (
                     <div key={c.id} className="space-y-2">
                       <p className="text-[11.5px] text-subtle leading-snug">
                         {primaryById[c.parent_id]
-                          ? `Contre-épreuve de « ${primaryById[c.parent_id]} ». `
+                          ? t('diagnostics.counterProofOf', { name: primaryById[c.parent_id] })
                           : ''}
                         {c.why_fr}
                       </p>

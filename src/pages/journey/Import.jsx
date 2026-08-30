@@ -15,6 +15,7 @@
 
 import { useEffect, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
+import { useTranslation } from 'react-i18next'
 import { ArrowRight } from 'lucide-react'
 import StepScaffold from '../../components/shell/StepScaffold.jsx'
 import { Section, Button, Alert } from '../../components/shared/ui.jsx'
@@ -29,6 +30,7 @@ import { api } from '../../lib/api.js'
 export default function Import() {
   const { sid, setSid, refresh } = useJourney()
   const navigate = useNavigate()
+  const { t } = useTranslation('import')
 
   const [existingCtx, setExistingCtx] = useState(null)
   const [uploadResult, setUploadResult] = useState(null)
@@ -88,24 +90,24 @@ export default function Import() {
   return (
     <StepScaffold
       stepId="import"
-      description="Chargez vos séries (CSV, Excel ou format large), identifiez la variable de date et la fréquence, puis réservez le jeu de test, dès l'import et de façon temporelle."
+      description={t('page.description')}
       showSummary={false}
       nextAction={
         <Button icon={ArrowRight} iconRight disabled={!reserveResult} onClick={handleProceed}>
-          Passer à l'exploration
+          {t('page.proceed')}
         </Button>
       }
     >
       {existingCtx && !uploadResult && (
-        <Alert tone="info" title="Une analyse est déjà en mémoire pour cette session">
-          {existingCtx.dataset_name} · {existingCtx.n_series} série(s) · {existingCtx.frequency_fr} · du{' '}
+        <Alert tone="info" title={t('page.existingAnalysisTitle')}>
+          {existingCtx.dataset_name} · {t('page.seriesCount', { count: existingCtx.n_series })} · {existingCtx.frequency_fr} · du{' '}
           {existingCtx.start} au {existingCtx.end}
-          {existingCtx.test_reserved && ` · jeu de test réservé (${existingCtx.test_h} obs.)`}.
-          Déposer un nouveau fichier ci-dessous la remplacera.
+          {existingCtx.test_reserved && ` · ${t('page.existingAnalysisTestReserved', { h: existingCtx.test_h })}`}.{' '}
+          {t('page.existingAnalysisReplace')}
         </Alert>
       )}
 
-      <Section num={1} total={4} eyebrow="Bloc 1" title="Fichier" subtitle="CSV, Excel ou format large : détection automatique.">
+      <Section num={1} total={4} eyebrow={t('page.blockFile.eyebrow')} title={t('page.blockFile.title')} subtitle={t('page.blockFile.subtitle')}>
         <FileDropzone sid={sid} onSid={setSid} onUploaded={handleUploaded} result={uploadResult} onReset={handleReset} />
       </Section>
 
@@ -113,9 +115,9 @@ export default function Import() {
         <Section
           num={2}
           total={4}
-          eyebrow="Bloc 2"
-          title="Orientation"
-          subtitle="Format large détecté : basculez-le en format long avant de continuer."
+          eyebrow={t('page.blockOrientation.eyebrow')}
+          title={t('page.blockOrientation.title')}
+          subtitle={t('page.blockOrientation.subtitle')}
         >
           <OrientationCard
             sid={sid}
@@ -127,7 +129,7 @@ export default function Import() {
       )}
 
       {showCalendar && (
-        <Section num={3} total={4} eyebrow="Bloc 3" title="Calendrier & séries" subtitle="Date, fréquence et séries à analyser.">
+        <Section num={3} total={4} eyebrow={t('page.blockCalendar.eyebrow')} title={t('page.blockCalendar.title')} subtitle={t('page.blockCalendar.subtitle')}>
           <CalendarSeriesCard
             sid={sid}
             columns={workingColumns}
@@ -139,7 +141,7 @@ export default function Import() {
       )}
 
       {showTest && (
-        <Section num={4} total={4} eyebrow="Bloc 4" title="Jeu de test" subtitle="Réservez des observations finales pour une évaluation honnête.">
+        <Section num={4} total={4} eyebrow={t('page.blockTest.eyebrow')} title={t('page.blockTest.title')} subtitle={t('page.blockTest.subtitle')}>
           <TestReserveCard
             sid={sid}
             nObs={configureResult.n_obs}

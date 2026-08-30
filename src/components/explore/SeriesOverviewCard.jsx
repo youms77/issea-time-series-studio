@@ -8,6 +8,7 @@
    ========================================================================== */
 
 import { useCallback, useState } from 'react'
+import { useTranslation } from 'react-i18next'
 import { TrendingUp } from 'lucide-react'
 import { Card } from '../shared/ui.jsx'
 import GgPlot from '../shared/GgPlot.jsx'
@@ -15,12 +16,14 @@ import InfoPopover from '../shared/InfoPopover.jsx'
 import PlotControls from './PlotControls.jsx'
 import { exploreInfo } from '../../content/exploreInfo.js'
 import { api } from '../../lib/api.js'
+import i18n from '../../i18n/index.js'
 
 function fmtNum(x) {
   if (x == null || !isFinite(x)) return '—'
   const a = Math.abs(x)
   if (a !== 0 && (a < 0.01 || a >= 1e6)) return x.toExponential(2)
-  return Number(x).toLocaleString('fr-FR', { maximumFractionDigits: 2 })
+  const locale = i18n.language === 'en' ? 'en-US' : 'fr-FR'
+  return Number(x).toLocaleString(locale, { maximumFractionDigits: 2 })
 }
 
 function Stat({ label, value, sub }) {
@@ -34,6 +37,7 @@ function Stat({ label, value, sub }) {
 }
 
 export default function SeriesOverviewCard({ sid, name, label, widthIn = 8, bounds = null, identity = null, height = 260 }) {
+  const { t } = useTranslation('explore')
   const [controls, setControls] = useState({ color: null, log_y: false, show_points: false, ma_order: 0, range: {} })
   const [meta, setMeta] = useState(null)
   const ctrlKey = JSON.stringify({ controls, widthIn, name })
@@ -64,7 +68,7 @@ export default function SeriesOverviewCard({ sid, name, label, widthIn = 8, boun
           <TrendingUp size={13} strokeWidth={2} />
         </span>
         <h3 className="text-[14px] font-semibold text-fg truncate flex-1">{label}</h3>
-        <InfoPopover entry={exploreInfo.identity_card} label="Pourquoi pas de moyenne ni de variance ?" />
+        <InfoPopover entry={exploreInfo.identity_card} label={t('seriesOverview.identityCardLabel')} />
       </div>
 
       <PlotControls value={controls} onChange={setControls} allowColor bounds={bounds} />
@@ -72,21 +76,21 @@ export default function SeriesOverviewCard({ sid, name, label, widthIn = 8, boun
 
       {meta?.log_refused && (
         <p className="mt-1 text-[11.5px] text-[var(--warning)] leading-snug">
-          Échelle logarithmique ignorée : la série contient des valeurs nulles ou négatives.
+          {t('seriesOverview.logRefused')}
         </p>
       )}
 
       {/* Carte d'identité */}
       {identity && (
         <div className="mt-4 pt-4 border-t border-border grid grid-cols-2 sm:grid-cols-3 gap-x-4 gap-y-3">
-          <Stat label="Observations" value={fmtNum(identity.n)} sub={identity.freq_fr} />
-          <Stat label="Début" value={identity.start} />
-          <Stat label="Fin" value={identity.end} />
-          <Stat label="Minimum" value={fmtNum(identity.min)} sub={identity.min_date} />
-          <Stat label="Maximum" value={fmtNum(identity.max)} sub={identity.max_date} />
+          <Stat label={t('seriesOverview.observations')} value={fmtNum(identity.n)} sub={identity.freq_fr} />
+          <Stat label={t('seriesOverview.start')} value={identity.start} />
+          <Stat label={t('seriesOverview.end')} value={identity.end} />
+          <Stat label={t('seriesOverview.minimum')} value={fmtNum(identity.min)} sub={identity.min_date} />
+          <Stat label={t('seriesOverview.maximum')} value={fmtNum(identity.max)} sub={identity.max_date} />
           <Stat
-            label="Manquants"
-            value={identity.missing > 0 ? fmtNum(identity.missing) : 'Aucun'}
+            label={t('seriesOverview.missing')}
+            value={identity.missing > 0 ? fmtNum(identity.missing) : t('seriesOverview.none')}
             sub={identity.missing > 0 ? `${fmtNum(identity.missing_pct)} %` : null}
           />
         </div>

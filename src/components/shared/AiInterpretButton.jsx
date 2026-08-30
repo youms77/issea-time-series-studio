@@ -26,13 +26,16 @@
    ========================================================================== */
 
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { useTranslation } from 'react-i18next'
 import { createPortal } from 'react-dom'
 import { Sparkles, X } from 'lucide-react'
 import { cn, Skeleton, Alert } from './ui.jsx'
 import { useJourney } from '../../context/JourneyContext.jsx'
 import { api } from '../../lib/api.js'
 
-export default function AiInterpretButton({ kind, id, facts = null, label = 'Interpréter avec l’assistant', className = '' }) {
+export default function AiInterpretButton({ kind, id, facts = null, label, className = '' }) {
+  const { t } = useTranslation('ai')
+  const resolvedLabel = label ?? t('interpret.button')
   const { sid } = useJourney()
   const [open, setOpen] = useState(false)
   const [status, setStatus] = useState('idle') // idle | loading | done | error
@@ -97,7 +100,7 @@ export default function AiInterpretButton({ kind, id, facts = null, label = 'Int
     if (status === 'done' || status === 'loading') return
     if (!sid) {
       setStatus('error')
-      setError("Aucune session active.")
+      setError(t('interpret.noSession'))
       return
     }
     setStatus('loading')
@@ -108,7 +111,7 @@ export default function AiInterpretButton({ kind, id, facts = null, label = 'Int
       setStatus('done')
     } catch (e) {
       setStatus('error')
-      setError(e?.message || "L'interprétation n'a pas pu être obtenue.")
+      setError(e?.message || t('interpret.error'))
     }
   }
 
@@ -119,7 +122,7 @@ export default function AiInterpretButton({ kind, id, facts = null, label = 'Int
         ref={panelRef}
         role="dialog"
         aria-modal="true"
-        aria-label="Interprétation de l’assistant"
+        aria-label={t('interpret.dialogLabel')}
         tabIndex={-1}
         className={cn(
           'absolute border rounded-token-lg shadow-token-lg focus:outline-none reveal flex flex-col',
@@ -139,11 +142,11 @@ export default function AiInterpretButton({ kind, id, facts = null, label = 'Int
         >
           <div className="flex items-center gap-2 min-w-0">
             <Sparkles size={14} strokeWidth={1.9} className="text-accent shrink-0" />
-            <h4 className="text-[13px] font-semibold text-fg leading-snug">Interprétation</h4>
+            <h4 className="text-[13px] font-semibold text-fg leading-snug">{t('interpret.title')}</h4>
           </div>
           <button
             onClick={close}
-            aria-label="Fermer"
+            aria-label={t('interpret.close')}
             className="text-subtle hover:text-fg rounded-token p-0.5 shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ring)]"
           >
             <X size={15} strokeWidth={2} />
@@ -168,12 +171,11 @@ export default function AiInterpretButton({ kind, id, facts = null, label = 'Int
                   <p key={i} className="text-[12.5px] text-fg leading-relaxed">{p}</p>
                 ))}
                 <p className="text-[11px] text-subtle pt-2 mt-1 border-t border-border">
-                  Généré automatiquement, à considérer avec esprit critique. Le résultat affiché
-                  ci-contre reste la source ; ce texte ne fait que l’expliquer.
+                  {t('interpret.generated')}
                 </p>
               </>
             ) : (
-              <Alert tone="neutral">L’assistant n’a rien renvoyé.</Alert>
+              <Alert tone="neutral">{t('interpret.empty')}</Alert>
             )
           )}
         </div>
@@ -189,8 +191,8 @@ export default function AiInterpretButton({ kind, id, facts = null, label = 'Int
         onClick={toggle}
         aria-haspopup="dialog"
         aria-expanded={open}
-        aria-label={label}
-        title={label}
+        aria-label={resolvedLabel}
+        title={resolvedLabel}
         className={cn(
           'inline-grid place-items-center w-5 h-5 rounded-full text-subtle shrink-0',
           'hover:text-accent hover:bg-accent-weak transition-colors duration-token',

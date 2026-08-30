@@ -19,6 +19,7 @@
    ========================================================================== */
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { useTranslation } from 'react-i18next'
 import { ArrowRight } from 'lucide-react'
 import PageShell from '../../components/shell/PageShell.jsx'
 import ContextBanner from '../../components/shared/ContextBanner.jsx'
@@ -43,15 +44,17 @@ import InterpretationSection from '../../components/dynamics/InterpretationSecti
    Une seule mesure de largeur les sert donc tous, chacun avec sa hauteur. */
 const clampIn = (v, lo, hi) => Number(Math.min(hi, Math.max(lo, v)).toFixed(2))
 
-const TOC = [
-  { id: 'irf', mark: '①', label: 'Réponses aux impulsions', hint: 'Un choc sur X, que fait Y ?' },
-  { id: 'fevd', mark: '②', label: 'Décomposition de la variance', hint: "D'où vient l'imprévisibilité ?" },
-  { id: 'granger', mark: '③', label: 'Causalité de Granger', hint: 'Le passé de X prévoit-il Y ?' },
-  { id: 'scenario', mark: '④', label: 'Scénarios & simulation', hint: 'Et si un choc survenait ?' },
-  { id: 'interpretation', mark: '⑤', label: 'Interprétation', hint: 'Que faut-il en retenir ?' },
-]
+/* Le sommaire était une CONSTANTE de module : ses libellés seraient restés
+   figés dans la langue du premier rendu. C'est désormais une fabrique appelée
+   à chaque rendu avec le `t` courant (même parade que journey.js). */
+const TOC_IDS = ['irf', 'fevd', 'granger', 'scenario', 'interpretation']
+const TOC_MARKS = { irf: '①', fevd: '②', granger: '③', scenario: '④', interpretation: '⑤' }
+const tocOf = (t) => TOC_IDS.map((id) => ({
+  id, mark: TOC_MARKS[id], label: t(`toc.${id}`), hint: t(`toc.${id}Hint`),
+}))
 
 export default function Dynamics() {
+  const { t } = useTranslation('dynamics')
   const { sid, requestGoTo } = useJourney()
   const { theme } = useTheme()
   const step = findStepById('dynamics')
@@ -110,7 +113,7 @@ export default function Dynamics() {
         const rs = asArray(s.runs)
         if (rs.length > 0) setRunId(rs[0].run_id)
       })
-      .catch((e) => { if (!cancel) setLoadError(e?.message || 'Chargement impossible.') })
+      .catch((e) => { if (!cancel) setLoadError(e?.message || t('page.loadErrorFallback')) })
     return () => { cancel = true }
   }, [sid])
 
@@ -153,7 +156,7 @@ export default function Dynamics() {
       })
       setIrf(r)
     } catch (e) {
-      setIrfError(e?.message || 'Le calcul des réponses a échoué.'); setIrf(null)
+      setIrfError(e?.message || t('page.irfErrorFallback')); setIrf(null)
     } finally { setIrfLoading(false) }
   }, [sid, runId, order, irfOpts, theme, dimsIrf])
 
@@ -166,7 +169,7 @@ export default function Dynamics() {
       })
       setFevd(r)
     } catch (e) {
-      setFevdError(e?.message || 'La décomposition a échoué.'); setFevd(null)
+      setFevdError(e?.message || t('page.fevdErrorFallback')); setFevd(null)
     } finally { setFevdLoading(false) }
   }, [sid, runId, order, fevdH, theme, dimsFevd])
 
@@ -176,7 +179,7 @@ export default function Dynamics() {
     try {
       setGranger(await api.dynamics.grangerAll({ sid, run_id: runId, order }))
     } catch (e) {
-      setGrangerError(e?.message || 'Le test a échoué.'); setGranger(null)
+      setGrangerError(e?.message || t('page.grangerErrorFallback')); setGranger(null)
     } finally { setGrangerLoading(false) }
   }, [sid, runId, order])
 
@@ -192,7 +195,7 @@ export default function Dynamics() {
       setScenario(r)
       loadScaffold()
     } catch (e) {
-      setScenError(e?.message || 'La simulation a échoué.'); setScenario(null)
+      setScenError(e?.message || t('page.scenarioErrorFallback')); setScenario(null)
     } finally { setScenLoading(false) }
   }, [sid, runId, order, scenH, shocks, theme, dimsScen]) // eslint-disable-line react-hooks/exhaustive-deps
 
@@ -209,7 +212,7 @@ export default function Dynamics() {
       const r = await api.dynamics.interpretationScaffold(sid)
       if (seq === scaffoldSeq.current) setScaffold(r)
     } catch (e) {
-      if (seq === scaffoldSeq.current) setScaffoldError(e?.message || 'La synthèse a échoué.')
+      if (seq === scaffoldSeq.current) setScaffoldError(e?.message || t('page.scaffoldErrorFallback'))
     } finally {
       if (seq === scaffoldSeq.current) setScaffoldLoading(false)
     }
@@ -282,11 +285,15 @@ export default function Dynamics() {
     <PageShell
       title={step.label}
       question={step.question}
-      eyebrow={`Étape ${step.num} / 9`}
+      eyebrow={t('common:step.ofNine', { num: step.num })}
       description={
         ctx
-          ? `${ctx.meta.dataset_name} · ${ctx.meta.n_series} série(s) · ${ctx.meta.frequency_fr || ctx.meta.frequency}. Les interactions se lisent sur un modèle de système (VAR ou VECM) estimé à l'étape 5.`
-          : 'Comment les variables interagissent-elles ?'
+          ? t('page.description', {
+              dataset: ctx.meta.dataset_name,
+              count: ctx.meta.n_series,
+              freq: ctx.meta.frequency_fr || ctx.meta.frequency,
+            })
+          : t('page.defaultQuestion')
       }
     >
       {children}
@@ -295,12 +302,10 @@ export default function Dynamics() {
 
   if (loadError === 'empty') {
     return header(
-      <Alert tone="info" title="Rien à analyser pour l'instant">
-        Importez d'abord un jeu de données pour démarrer le parcours.
-      </Alert>,
+      <Alert tone="info" title={t('page.emptyTitle')}>{t('page.emptyBody')}</Alert>,
     )
   }
-  if (loadError) return header(<Alert tone="danger" title="Chargement impossible">{loadError}</Alert>)
+  if (loadError) return header(<Alert tone="danger" title={t('page.loadErrorTitle')}>{loadError}</Alert>)
   if (!ctx || !status) return header(<Skeleton className="w-full rounded-token-md" height={360} />)
 
   /* ---- Étape verrouillée : aucun VAR/VECM estimé ---- */
@@ -308,23 +313,24 @@ export default function Dynamics() {
     return header(
       <>
         <ContextBanner />
-        <Alert tone="info" title="Cette étape attend un modèle multivarié">
+        <Alert tone="info" title={t('page.lockedTitle')}>
           {status.locked_reason_fr}
           <div className="mt-3 flex flex-wrap gap-2">
             <Button icon={ArrowRight} iconRight variant="secondary" size="sm"
                     onClick={() => requestGoTo('econometrics')}>
-              Aller au module Multivarié
+              {t('page.goToMultivariate')}
             </Button>
           </div>
         </Alert>
         <Card className="mt-5">
           <CardBody>
-            <h3 className="text-[14px] font-semibold text-fg mb-2">Ce que cette étape apportera</h3>
+            <h3 className="text-[14px] font-semibold text-fg mb-2">{t('page.whatItWillBring')}</h3>
             <ul className="space-y-1.5">
-              {TOC.map((t) => (
-                <li key={t.id} className="flex items-start gap-2.5 text-[12.5px] text-muted leading-relaxed">
-                  <span className="font-mono text-[11px] text-subtle mt-0.5">{t.mark}</span>
-                  <span><span className="text-fg font-medium">{t.label}</span> : {t.hint}</span>
+              {/* `it`, pas `t` : le paramètre masquerait le hook de traduction. */}
+              {tocOf(t).map((it) => (
+                <li key={it.id} className="flex items-start gap-2.5 text-[12.5px] text-muted leading-relaxed">
+                  <span className="font-mono text-[11px] text-subtle mt-0.5">{it.mark}</span>
+                  <span><span className="text-fg font-medium">{it.label}</span> : {it.hint}</span>
                 </li>
               ))}
             </ul>
@@ -341,17 +347,17 @@ export default function Dynamics() {
       <div className="grid grid-cols-1 lg:grid-cols-[260px_1fr] gap-6 items-start">
         <aside className="lg:sticky lg:top-4 space-y-4">
           <LocalToc
-            items={TOC.map((t) => ({
-              ...t,
-              done: (t.id === 'irf' && !!irf) || (t.id === 'fevd' && !!fevd) ||
-                    (t.id === 'granger' && !!granger) || (t.id === 'scenario' && !!scenario),
+            items={tocOf(t).map((it) => ({
+              ...it,
+              done: (it.id === 'irf' && !!irf) || (it.id === 'fevd' && !!fevd) ||
+                    (it.id === 'granger' && !!granger) || (it.id === 'scenario' && !!scenario),
             }))}
           />
 
           <Card>
             <CardBody className="space-y-3">
               <div>
-                <Label htmlFor="dyn-run" hint="Estimé à l’étape 5">Modèle analysé</Label>
+                <Label htmlFor="dyn-run" hint={t('page.modelAnalyzedHint')}>{t('page.modelAnalyzed')}</Label>
                 <Select id="dyn-run" value={runId || ''} onChange={(e) => setRunId(e.target.value)}>
                   {runs.map((r) => (
                     <option key={r.run_id} value={r.run_id}>{r.label_fr} : {r.spec_fr}</option>
@@ -422,9 +428,9 @@ export default function Dynamics() {
       </div>
 
       <div className="mt-8 flex flex-wrap items-center justify-between gap-3 border-t border-border pt-5">
-        <ArrowLink onClick={() => requestGoTo('forecast')}>Revenir à la prévision</ArrowLink>
+        <ArrowLink onClick={() => requestGoTo('forecast')}>{t('page.backToForecast')}</ArrowLink>
         <Button icon={ArrowRight} iconRight onClick={() => requestGoTo('report')}>
-          Générer le rapport
+          {t('page.goToReport')}
         </Button>
       </div>
     </>,

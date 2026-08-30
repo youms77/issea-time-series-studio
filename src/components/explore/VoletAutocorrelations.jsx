@@ -12,6 +12,7 @@
    ========================================================================== */
 
 import { useState } from 'react'
+import { useTranslation } from 'react-i18next'
 import { Waypoints } from 'lucide-react'
 import { Section, Card } from '../shared/ui.jsx'
 import InfoPopover from '../shared/InfoPopover.jsx'
@@ -23,6 +24,7 @@ import { asArray } from '../../lib/normalize.js'
 import { api } from '../../lib/api.js'
 
 export default function VoletAutocorrelations({ sid, series, active, onActive }) {
+  const { t } = useTranslation('explore')
   // Les deux corrélogrammes arrivent dans UNE réponse (mêmes données, même
   // bande de confiance) : un seul appel, deux SVG. Ils occupent les deux
   // colonnes d'une même grille, donc une seule mesure — prise sur l'ACF —
@@ -37,8 +39,8 @@ export default function VoletAutocorrelations({ sid, series, active, onActive })
 
   return (
     <Section
-      eyebrow="Volet" title="Autocorrélations"
-      subtitle="La forme de l'ACF empirique se lit comme un symptôme : une décroissance lente trahit une tendance, des pics aux retards saisonniers une saisonnalité persistante."
+      eyebrow={t('acfPacf.eyebrow')} title={t('acfPacf.title')}
+      subtitle={t('acfPacf.subtitle')}
     >
       <SeriesActiveChips series={series} active={active} onChange={onActive} />
 
@@ -48,7 +50,7 @@ export default function VoletAutocorrelations({ sid, series, active, onActive })
             <span className="grid place-items-center w-6 h-6 rounded-token bg-accent-weak text-accent shrink-0">
               <Waypoints size={13} strokeWidth={2} />
             </span>
-            <h3 className="text-[14px] font-semibold text-fg flex-1">ACF (autocorrélation simple)</h3>
+            <h3 className="text-[14px] font-semibold text-fg flex-1">{t('acfPacf.acfTitle')}</h3>
             <InfoPopover entry={exploreInfo.acf_pacf} />
           </div>
           <SvgFrame svg={data?.svg_acf} loading={loading} error={error} height={230} name="acf"
@@ -60,7 +62,7 @@ export default function VoletAutocorrelations({ sid, series, active, onActive })
             <span className="grid place-items-center w-6 h-6 rounded-token bg-accent-weak text-accent shrink-0">
               <Waypoints size={13} strokeWidth={2} />
             </span>
-            <h3 className="text-[14px] font-semibold text-fg flex-1">PACF (autocorrélation partielle)</h3>
+            <h3 className="text-[14px] font-semibold text-fg flex-1">{t('acfPacf.pacfTitle')}</h3>
           </div>
           <SvgFrame svg={data?.svg_pacf} loading={loading} error={error} height={230} name="pacf" />
         </Card>
@@ -69,7 +71,7 @@ export default function VoletAutocorrelations({ sid, series, active, onActive })
       {/* Interprétation, séparée des graphiques. */}
       {readings.length > 0 && (
         <Card className="p-5 mt-5">
-          <span className="eyebrow">Ce que l'on peut en lire</span>
+          <span className="eyebrow">{t('acfPacf.readingsLabel')}</span>
           <ul className="mt-3 space-y-2.5">
             {readings.map((r, i) => (
               <li key={i} className="flex items-start gap-2.5 text-[13px] leading-relaxed">
@@ -80,9 +82,7 @@ export default function VoletAutocorrelations({ sid, series, active, onActive })
           </ul>
           {data?.period > 1 && (
             <p className="mt-3 pt-3 border-t border-border text-[12px] text-subtle leading-relaxed">
-              Les retards multiples de {data.period} (les retards saisonniers) sont mis en évidence sur
-              les corrélogrammes. La zone ombrée est la bande de non-significativité : une barre qui y
-              reste est indistinguable de zéro.
+              {t('acfPacf.seasonalLagsNote', { period: data.period })}
             </p>
           )}
         </Card>

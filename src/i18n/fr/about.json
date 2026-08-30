@@ -1,0 +1,64 @@
+{
+  "eyebrow": "À propos",
+  "hero": {
+    "title": "Une plateforme qui explique la démarche, pas seulement les résultats.",
+    "bodyBefore": "ISSEA Time Series Studio permet de mener une étude complète de série temporelle, de l'import des données au rapport final, sans écrire une ligne de code, tout en comprenant chaque décision méthodologique. Son credo, hérité de l'économétrie des séries temporelles :",
+    "quote": "« tous les modèles sont faux »",
+    "bodyAfter": ", et l'essentiel de l'information se gagne dans l'analyse descriptive, avant tout modèle."
+  },
+  "pillars": {
+    "journey": {
+      "title": "Un parcours, pas des modules",
+      "text": "Neuf étapes ordonnées, de l’import au rapport. Chaque étape s’appuie sur les conclusions des précédentes ; le retour en arrière invalide proprement l’aval."
+    },
+    "memory": {
+      "title": "Une mémoire d’analyse",
+      "text": "Anomalies, transformations, tests et décisions sont journalisés. Cette mémoire recommande les modèles adaptés et alimente le rapport final."
+    },
+    "guardrails": {
+      "title": "Des garde-fous non négociables",
+      "text": "Jeu de test réservé dès l’import, validation à origine glissante, ruptures réinjectées dans les tests : les comparaisons restent honnêtes."
+    },
+    "pedagogy": {
+      "title": "Une pédagogie active",
+      "text": "Hypothèses H0/H1 explicites, verdicts clairs, questions socratiques facultatives : le logiciel enseigne la démarche, il ne la remplace pas."
+    }
+  },
+  "author": {
+    "eyebrow": "L'auteur",
+    "title": "Qui a construit cette plateforme",
+    "p1Before": "Je m'appelle ",
+    "name": "Joël Youmbi Billong",
+    "p1After": ", élève ingénieur statisticien économiste à l'Institut Sous-Régional de Statistique et d'Économie Appliquée (ISSEA), à Yaoundé.",
+    "photoAlt": "Portrait de Joël Youmbi Billong",
+    "cardName": "YOUMBI BILLONG Joël",
+    "cardRole": "Ingénieur Statisticien Économiste",
+    "cardPromo": "Cycle Long, 3ième Promo",
+    "p2": "J'ai conçu et développé ISSEA Time Series Studio dans le cadre de ma formation, avec une conviction simple : un étudiant n'apprend pas l'économétrie des séries temporelles en obtenant des résultats, mais en comprenant pourquoi chaque test vient à ce moment précis de la démarche. C'est pour cela que la plateforme refuse les raccourcis, explicite ses hypothèses et assume ses limites plutôt que de les masquer derrière un chiffre.",
+    "p3": "Le projet est ouvert aux remarques : le formulaire d'avis ci-dessous et les moyens de contact en bas de page mènent directement à moi."
+  },
+  "reviewForm": {
+    "eyebrow": "Votre avis",
+    "title": "Aidez-nous à progresser",
+    "subtitle": "Votre retour oriente les prochaines améliorations de la plateforme.",
+    "ratingLabel": "Votre note",
+    "ratingGroupLabel": "Note de 1 à 5 étoiles",
+    "star_one": "{{count}} étoile",
+    "star_other": "{{count}} étoiles",
+    "commentLabel": "Commentaire (facultatif)",
+    "commentPlaceholder": "Ce qui vous a aidé, ce qui pourrait être amélioré…",
+    "submit": "Envoyer mon avis",
+    "ratingRequired": "Sélectionnez une note (de 1 à 5 étoiles).",
+    "submitSuccess": "Merci ! Votre avis a bien été envoyé.",
+    "submitError": "Envoi impossible pour le moment."
+  },
+  "reviewList": {
+    "eyebrow": "Ils en parlent",
+    "count_one": "{{count}} avis",
+    "count_other": "{{count}} avis",
+    "noReviewsYet": "Aucun avis pour l’instant",
+    "anonymous": "Anonyme",
+    "empty": "Soyez le premier à donner votre avis. Les retours récents s'afficheront ici.",
+    "ratingOutOf5": "{{value}} sur 5"
+  }
+}

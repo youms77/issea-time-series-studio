@@ -7,6 +7,7 @@
    ========================================================================== */
 
 import { useMemo, useState } from 'react'
+import { useTranslation } from 'react-i18next'
 import { TrendingUp, Download, Activity } from 'lucide-react'
 import { Card, CardBody, CardHeader, Button, Select, Input, Alert, Badge } from '../shared/ui.jsx'
 import DataGrid from '../shared/DataGrid.jsx'
@@ -15,35 +16,42 @@ import SvgFrame from '../explore/SvgFrame.jsx'
 import { asArray, fmtNum } from '../econometrics/util.js'
 import forecastInfo from '../../content/forecastInfo.js'
 
-const TABLE_COLUMNS = [
-  { key: 'date', label: 'Date', type: 'date' },
-  { key: 'mean', label: 'Prévision', type: 'numeric' },
-  { key: 'lower80', label: 'Borne basse 80 %', type: 'numeric' },
-  { key: 'upper80', label: 'Borne haute 80 %', type: 'numeric' },
-  { key: 'lower95', label: 'Borne basse 95 %', type: 'numeric' },
-  { key: 'upper95', label: 'Borne haute 95 %', type: 'numeric' },
+/* Fabrique, pas constante : une table de colonnes figée au chargement du module
+   resterait dans la langue du premier rendu. */
+const tableColumnsOf = (t) => [
+  { key: 'date', label: t('future.colDate'), type: 'date' },
+  { key: 'mean', label: t('future.colMean'), type: 'numeric' },
+  { key: 'lower80', label: t('future.colLower80'), type: 'numeric' },
+  { key: 'upper80', label: t('future.colUpper80'), type: 'numeric' },
+  { key: 'lower95', label: t('future.colLower95'), type: 'numeric' },
+  { key: 'upper95', label: t('future.colUpper95'), type: 'numeric' },
 ]
 
-function toCsv(rows) {
-  const head = 'date;prevision;borne_basse_80;borne_haute_80;borne_basse_95;borne_haute_95'
+/* Le CSV suit lui aussi la langue : en-tête, séparateur ET séparateur décimal.
+   Un en-tête anglais avec des virgules décimales produirait un fichier que ni
+   Excel FR ni Excel EN ne lirait correctement. */
+function toCsv(rows, t) {
+  const sep = t('future.csvSeparator')
+  const dec = t('future.csvDecimal')
   const body = rows.map((r) =>
     [r.date, r.mean, r.lower80, r.upper80, r.lower95, r.upper95]
-      .map((v) => (v == null ? '' : String(v).replace('.', ','))).join(';'),
+      .map((v) => (v == null ? '' : String(v).replace('.', dec))).join(sep),
   )
-  return [head, ...body].join('\n')
+  return [t('future.csvHeader'), ...body].join('\n')
 }
 
-function downloadCsv(rows, name) {
-  const blob = new Blob(['﻿' + toCsv(rows)], { type: 'text/csv;charset=utf-8;' })
+function downloadCsv(rows, name, t) {
+  const blob = new Blob(['﻿' + toCsv(rows, t)], { type: 'text/csv;charset=utf-8;' })
   const url = URL.createObjectURL(blob)
   const a = document.createElement('a')
   a.href = url
-  a.download = `previsions_${name}.csv`
+  a.download = `${t('future.csvFilePrefix')}_${name}.csv`
   a.click()
   URL.revokeObjectURL(url)
 }
 
 export default function FutureSection({ candidates, defaultRunId, onForecast, result, loading, error }) {
+  const { t } = useTranslation('forecast')
   const runs = asArray(candidates)
   const [runId, setRunId] = useState(defaultRunId || runs[0]?.run_id || '')
   const [h, setH] = useState(12)
@@ -70,29 +78,26 @@ export default function FutureSection({ candidates, defaultRunId, onForecast, re
   return (
     <Card className="mb-6">
       <CardHeader aside={<InfoPopover entry={forecastInfo.future_forecast} />}>
-        <span className="flex items-center gap-1.5"><TrendingUp size={13} strokeWidth={1.8} /> Prévision du futur</span>
+        <span className="flex items-center gap-1.5"><TrendingUp size={13} strokeWidth={1.8} /> {t('future.title')}</span>
       </CardHeader>
       <CardBody className="space-y-4">
         {runs.length === 0 ? (
-          <Alert tone="info" title="Aucun modèle disponible">
-            Évaluez d'abord vos modèles sur le jeu de test : on ne projette pas le futur avec un modèle qui n'a pas
-            encore fait ses preuves.
-          </Alert>
+          <Alert tone="info" title={t('future.noModelTitle')}>{t('future.noModelBody')}</Alert>
         ) : (
           <>
             <div className="flex flex-wrap items-end gap-3">
               <label className="text-[12px] text-muted flex-1 min-w-[220px]">
-                Modèle
+                {t('future.model')}
                 <Select value={runId} onChange={(e) => setRunId(e.target.value)} className="mt-1">
                   {runs.map((r) => (
                     <option key={r.run_id} value={r.run_id}>
-                      {r.label_fr}{r.rank === 1 ? ' (meilleur sur le test)' : ''}
+                      {r.label_fr}{r.rank === 1 ? t('future.bestOnTest') : ''}
                     </option>
                   ))}
                 </Select>
               </label>
               <label className="text-[12px] text-muted w-32">
-                Horizon (pas)
+                {t('future.horizon')}
                 <Input
                   type="number" min={1} max={120} value={h}
                   onChange={(e) => setH(Math.max(1, Math.min(120, Number(e.target.value) || 1)))}
@@ -100,18 +105,18 @@ export default function FutureSection({ candidates, defaultRunId, onForecast, re
                 />
               </label>
               <Button icon={TrendingUp} loading={loading} onClick={() => onForecast(runId, h)}>
-                Prévoir
+                {t('future.run')}
               </Button>
-              <span className="text-[11.5px] text-subtle">Intervalles : 80 % et 95 %</span>
+              <span className="text-[11.5px] text-subtle">{t('future.intervals')}</span>
             </div>
 
-            {error && <Alert tone="danger" title="Prévision impossible">{error}</Alert>}
+            {error && <Alert tone="danger" title={t('future.errorTitle')}>{error}</Alert>}
 
             {result && s && (
               <div className="space-y-4 pt-1">
                 {seriesKeys.length > 1 && (
                   <label className="flex items-center gap-2 text-[12.5px] text-muted">
-                    Série
+                    {t('future.series')}
                     <Select value={sKey} onChange={(e) => setActiveSeries(e.target.value)} className="w-56">
                       {seriesKeys.map((k) => (
                         <option key={k} value={k}>{result.series[k]?.label || k}</option>
@@ -124,45 +129,45 @@ export default function FutureSection({ candidates, defaultRunId, onForecast, re
                   <Badge tone="accent">{result.label_fr}</Badge>
                   <Badge tone="neutral">h = {result.h}</Badge>
                   {result.no_test_existed && (
-                    <Badge tone="warning">modèle non évalué (aucun test réservé)</Badge>
+                    <Badge tone="warning">{t('future.notEvaluated')}</Badge>
                   )}
                 </div>
 
                 <SvgFrame
                   svg={result.svgs?.[`fan_${sKey}`]}
                   height={320}
-                  message="L'éventail de prévision n'est pas disponible pour ce modèle (pas d'intervalle calculable)."
+                  message={t('future.fanUnavailable')}
                 />
 
                 {result.detail_fr && (
                   <p className="text-[11.5px] text-subtle leading-relaxed">{result.detail_fr}</p>
                 )}
                 {asArray(result.warnings_fr).map((w, i) => (
-                  <Alert key={i} tone="warning" title="À garder en tête">{w}</Alert>
+                  <Alert key={i} tone="warning" title={t('future.warningTitle')}>{w}</Alert>
                 ))}
 
                 {asArray(result.sigma).length > 0 && (
                   <div>
                     <div className="eyebrow mb-2 flex items-center gap-1.5">
-                      <Activity size={13} strokeWidth={1.8} /> Volatilité prévue (σ)
+                      <Activity size={13} strokeWidth={1.8} /> {t('future.volatility')}
                       <InfoPopover entry={forecastInfo.volatility_forecast} />
                     </div>
-                    <SvgFrame svg={result.svgs?.volatility} height={240} message="Panneau de volatilité indisponible." />
+                    <SvgFrame svg={result.svgs?.volatility} height={240} message={t('future.volatilityUnavailable')} />
                   </div>
                 )}
 
                 <div>
                   <div className="flex items-center justify-between gap-3 mb-2">
-                    <div className="eyebrow">Valeurs prévues</div>
+                    <div className="eyebrow">{t('future.values')}</div>
                     <Button
                       size="sm" variant="secondary" icon={Download}
-                      onClick={() => downloadCsv(tableRows, sKey)}
+                      onClick={() => downloadCsv(tableRows, sKey, t)}
                       disabled={tableRows.length === 0}
                     >
-                      Exporter en CSV
+                      {t('future.exportCsv')}
                     </Button>
                   </div>
-                  <DataGrid columns={TABLE_COLUMNS} rows={tableRows} maxHeight={300} dense />
+                  <DataGrid columns={tableColumnsOf(t)} rows={tableRows} maxHeight={300} dense />
                 </div>
               </div>
             )}

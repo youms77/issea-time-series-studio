@@ -3,14 +3,15 @@
    -----------------------------------------------------------------------------
    L'ADN de cette application est un PARCOURS GUIDÉ de 9 étapes (pas des modules
    indépendants). Chaque étape porte :
-     - id          : identifiant stable (clé du contexte / de l'API)
+     - id          : identifiant stable (clé du contexte / de l'API / du
+                     dictionnaire i18n src/i18n/{fr,en}/journey.json)
      - route       : chemin React Router
      - num         : numéro affiché dans le stepper
-     - label       : intitulé court (français)
-     - question    : la QUESTION SCIENTIFIQUE de l'étape (affichée en exergue)
+     - label       : intitulé court, TRADUIT (accesseur, voir plus bas)
+     - question    : la QUESTION SCIENTIFIQUE de l'étape (affichée en exergue), TRADUITE
      - icon        : icône Lucide (bibliothèque unique)
-     - prereq      : message français expliquant le prérequis manquant quand
-                     l'étape est verrouillée (affiché en info-bulle du stepper)
+     - prereq      : message expliquant le prérequis manquant quand l'étape est
+                     verrouillée (affiché en info-bulle du stepper), TRADUIT
      - hasContext  : le bandeau « Mémoire d'analyse » est affiché sur cette étape
                      (étapes 3 → 9, cf. TS-010)
 
@@ -18,6 +19,18 @@
    ils sont calculés côté backend (GET /api/journey/{sid}) et gérés par
    JourneyContext, qui retombe sur un état par défaut sûr quand le backend
    n'est pas encore joignable.
+
+   I18N — POURQUOI DES ACCESSEURS (get) ET NON DES CHAMPS LITTÉRAUX :
+   JOURNEY_STEPS est un tableau construit UNE SEULE FOIS au chargement du
+   module. Si `label`/`question`/`prereq` étaient de simples chaînes, elles
+   figeraient la langue active au moment de cet import (généralement avant
+   même le montage de <LanguageProvider>). En les déclarant comme des
+   accesseurs qui appellent i18n.t() à CHAQUE lecture, `step.label` renvoie
+   toujours le texte de la langue courante — sans qu'aucun des ~10 composants
+   qui lisent ces champs (JourneyStepper, AppTopbar, StepScaffold, les 9 pages
+   d'étape…) n'ait besoin d'être modifié : une bascule de langue change l'état
+   de LanguageProvider, qui re-rend tout l'arbre sous lui, et chaque accès à
+   step.label lit alors i18n.t() à nouveau.
    ========================================================================== */
 
 import {
@@ -31,108 +44,59 @@ import {
   Network,
   FileText,
 } from 'lucide-react'
+import i18n from '../i18n/index.js'
+
+const ICONS = {
+  import: Upload,
+  explore: LineChart,
+  prepare: Wrench,
+  stationarity: Waves,
+  econometrics: FunctionSquare,
+  ml: Brain,
+  forecast: TrendingUp,
+  dynamics: Network,
+  report: FileText,
+}
+
+const STEP_DEFS = [
+  { id: 'import', route: '/import', num: 1, hasContext: false },
+  { id: 'explore', route: '/explore', num: 2, hasContext: false },
+  { id: 'prepare', route: '/prepare', num: 3, hasContext: true },
+  { id: 'stationarity', route: '/stationarity', num: 4, hasContext: true },
+  { id: 'econometrics', route: '/econometrics', num: 5, hasContext: true },
+  { id: 'ml', route: '/ml', num: 6, hasContext: true },
+  { id: 'forecast', route: '/forecast', num: 7, hasContext: true },
+  { id: 'dynamics', route: '/dynamics', num: 8, hasContext: true },
+  { id: 'report', route: '/report', num: 9, hasContext: true },
+]
 
 /* `questionPlural` : la question scientifique change quand plusieurs séries sont
    retenues. Analyser trois variables ensemble n'est pas répéter trois fois la
    même analyse, et l'intitulé de l'étape doit le refléter. Les pages passent le
    nombre de séries à `stepQuestion()`. */
-export const JOURNEY_STEPS = [
-  {
-    id: 'import',
-    route: '/import',
-    num: 1,
-    label: 'Importation',
-    question: 'Quelles données vais-je analyser ?',
-    icon: Upload,
-    prereq: 'Connectez-vous pour démarrer une analyse.',
-    hasContext: false,
+export const JOURNEY_STEPS = STEP_DEFS.map((def) => ({
+  id: def.id,
+  route: def.route,
+  num: def.num,
+  icon: ICONS[def.id],
+  hasContext: def.hasContext,
+  get label() {
+    return i18n.t(`journey:steps.${def.id}.label`)
   },
-  {
-    id: 'explore',
-    route: '/explore',
-    num: 2,
-    label: 'Exploration',
-    question: 'Que raconte cette série ?',
-    questionPlural: 'Que racontent ces séries, et bougent-elles ensemble ?',
-    icon: LineChart,
-    prereq: 'Importez d’abord des données.',
-    hasContext: false,
+  get question() {
+    return i18n.t(`journey:steps.${def.id}.question`)
   },
-  {
-    id: 'prepare',
-    route: '/prepare',
-    num: 3,
-    label: 'Préparation',
-    question: 'Quels problèmes dois-je corriger ?',
-    questionPlural: 'Quels problèmes dois-je corriger, sur chaque série et sur le système ?',
-    icon: Wrench,
-    prereq: 'Passez d’abord par l’étape Exploration.',
-    hasContext: true,
+  get questionPlural() {
+    // exists() évite de faire retomber i18next sur le singulier (comportement
+    // par défaut d'une clé manquante) quand on a explicitement besoin de savoir
+    // si UNE VARIANTE plurielle existe pour cette étape (stepQuestion() ci-dessous).
+    const key = `journey:steps.${def.id}.questionPlural`
+    return i18n.exists(key) ? i18n.t(key) : undefined
   },
-  {
-    id: 'stationarity',
-    route: '/stationarity',
-    num: 4,
-    label: 'Stationnarisation',
-    question:
-      'Quelle est la nature de cette série, et comment la rendre compatible avec les modèles ?',
-    questionPlural:
-      'Quelle est la nature de ces séries, et que leur système autorise-t-il comme modèle ?',
-    icon: Waves,
-    prereq: 'Passez d’abord par l’étape Préparation.',
-    hasContext: true,
+  get prereq() {
+    return i18n.t(`journey:steps.${def.id}.prereq`)
   },
-  {
-    id: 'econometrics',
-    route: '/econometrics',
-    num: 5,
-    label: 'Modélisation économétrique',
-    question: 'Quel modèle est le plus adapté ?',
-    icon: FunctionSquare,
-    prereq: 'Posez d’abord un verdict de stationnarité (ou assumez-le).',
-    hasContext: true,
-  },
-  {
-    id: 'ml',
-    route: '/ml',
-    num: 6,
-    label: 'Machine Learning',
-    question: 'Un modèle algorithmique fait-il mieux ?',
-    icon: Brain,
-    prereq: 'Posez d’abord un verdict de stationnarité (ou assumez-le).',
-    hasContext: true,
-  },
-  {
-    id: 'forecast',
-    route: '/forecast',
-    num: 7,
-    label: 'Prévision & Comparaison',
-    question: 'Puis-je faire confiance à ces modèles, et que va-t-il probablement se passer ?',
-    icon: TrendingUp,
-    prereq: 'Estimez au moins un modèle (étape 5 ou 6).',
-    hasContext: true,
-  },
-  {
-    id: 'dynamics',
-    route: '/dynamics',
-    num: 8,
-    label: 'Analyse dynamique',
-    question: 'Comment les variables interagissent-elles dans le temps ?',
-    icon: Network,
-    prereq: 'Estimez un modèle multivarié (VAR ou VECM).',
-    hasContext: true,
-  },
-  {
-    id: 'report',
-    route: '/report',
-    num: 9,
-    label: 'Rapport',
-    question: 'Comment restituer honnêtement ce que j’ai trouvé ?',
-    icon: FileText,
-    prereq: 'Terminez au moins l’étape Exploration.',
-    hasContext: true,
-  },
-]
+}))
 
 /** Les 4 états possibles d'une étape (miroir du backend). */
 export const STEP_STATES = ['locked', 'available', 'in_progress', 'done']

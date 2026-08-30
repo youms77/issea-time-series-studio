@@ -7,6 +7,7 @@
    ========================================================================== */
 
 import { useEffect, useMemo, useState } from 'react'
+import { useTranslation } from 'react-i18next'
 import { Scissors, Play, Check, Ban, X, Plus } from 'lucide-react'
 import { useTheme } from '../../context/ThemeContext.jsx'
 import { Section, Card, Button, Alert, Badge, Select, Label, Input, cn } from '../shared/ui.jsx'
@@ -19,10 +20,12 @@ import { prepareInfo } from '../../content/prepareInfo.js'
 import { asArray, asText } from '../../lib/normalize.js'
 import { api } from '../../lib/api.js'
 
+/* Codes de test figés (ils partent au backend) ; le libellé vit dans
+   `breaks.tests.<code>` et se relit à chaque rendu, donc à chaque langue. */
 const TESTS = [
-  { value: 'supF', label: 'sup-F (date inconnue)', info: prepareInfo.breaks_supF },
-  { value: 'chow', label: 'Chow (date connue)', info: prepareInfo.breaks_chow },
-  { value: 'bairperron', label: 'Bai-Perron (plusieurs)', info: prepareInfo.breaks_bairperron },
+  { value: 'supF', info: prepareInfo.breaks_supF },
+  { value: 'chow', info: prepareInfo.breaks_chow },
+  { value: 'bairperron', info: prepareInfo.breaks_bairperron },
 ]
 
 /* Bornes de hauteur de `useChartDims`, appliquées ici aux proportions propres à
@@ -41,15 +44,12 @@ const fmtNum = (v) => {
 const fmtPct = (v) => (v == null || !isFinite(v) ? '—' : `${(v * 100).toFixed(1)} %`)
 
 /* Provenance d'une date candidate. `manual` n'y figure pas : c'est le cas par
-   defaut, et le seul qui autorise le retrait de la ligne. */
-const ORIGIN_BADGE = {
-  chen_liu: { tone: 'accent', label: 'origine : détection Chen-Liu' },
-  bai_perron: { tone: 'accent', label: 'origine : test de Bai-Perron' },
-  supF: { tone: 'accent', label: 'origine : test sup-F' },
-  chow: { tone: 'accent', label: 'origine : test de Chow' },
-}
+   defaut, et le seul qui autorise le retrait de la ligne. Le libellé vit dans
+   `breaks.origins.<code>` ; seule la tonalité du badge reste ici. */
+const ORIGIN_CODES = ['chen_liu', 'bai_perron', 'supF', 'chow']
 
 export default function VoletRuptures({ sid, series, active, onActive, statusByName, onChanged, multivariate = false }) {
+  const { t } = useTranslation('prepare')
   const { theme } = useTheme()
   const [candidates, setCandidates] = useState([])
   const [manual, setManual] = useState([])
@@ -163,7 +163,7 @@ export default function VoletRuptures({ sid, series, active, onActive, statusByN
       })
       setTestResult(r)
     } catch (e) {
-      setError(e?.message || "Le test n'a pas abouti.")
+      setError(e?.message || t('breaks.testError'))
     } finally {
       setRunning(false)
     }
@@ -212,7 +212,7 @@ export default function VoletRuptures({ sid, series, active, onActive, statusByN
       setDecided(r)
       onChanged?.()
     } catch (e) {
-      setError(e?.message || "La décision n'a pas abouti.")
+      setError(e?.message || t('breaks.decideError'))
     } finally {
       setDeciding(false)
     }
@@ -220,21 +220,21 @@ export default function VoletRuptures({ sid, series, active, onActive, statusByN
 
   return (
     <Section
-      eyebrow="Volet" title="Ruptures"
-      subtitle="On teste l'existence de ruptures dans la série, mais sans trancher : ruptures et racine unitaire se masquent mutuellement."
+      eyebrow={t('breaks.eyebrow')} title={t('breaks.title')}
+      subtitle={t('breaks.subtitle')}
     >
       <PrepareSeriesChips series={series} active={active} onChange={onActive} statusByName={statusByName} />
 
       {/* Le rappel « ces ruptures restent des candidates » a quitté le haut de
           page : il vit maintenant sous les graphiques, avec le verdict du test,
           là où l'utilisateur en a réellement besoin. */}
-      {error && <div className="mb-4"><Alert tone="danger" title="Ruptures">{error}</Alert></div>}
+      {error && <div className="mb-4"><Alert tone="danger" title={t('breaks.errorTitle')}>{error}</Alert></div>}
 
       {/* Candidats pré-remplis + ajout manuel */}
       <Card className="p-5">
-        <span className="eyebrow">Dates candidates</span>
+        <span className="eyebrow">{t('breaks.candidatesEyebrow')}</span>
         {allDates.length === 0 ? (
-          <p className="mt-2 text-[13px] text-muted">Aucun candidat pour l'instant (aucun changement de niveau détecté au volet ④). Ajoutez une date connue, ou lancez un test.</p>
+          <p className="mt-2 text-[13px] text-muted">{t('breaks.noCandidate')}</p>
         ) : (
           <ul className="mt-3 space-y-1.5">
             {allDates.map((d) => (
@@ -246,13 +246,13 @@ export default function VoletRuptures({ sid, series, active, onActive, statusByN
                 {/* L'origine se lit ici ET voyage jusqu'au rapport : une date
                     reportee d'un test ne doit pas passer pour une saisie a la
                     main, sinon la tracabilite methodologique se perd. */}
-                {ORIGIN_BADGE[d.origin]
-                  ? <Badge tone={ORIGIN_BADGE[d.origin].tone}>
-                      <Scissors size={11} strokeWidth={2} /> {ORIGIN_BADGE[d.origin].label}
+                {ORIGIN_CODES.includes(d.origin)
+                  ? <Badge tone="accent">
+                      <Scissors size={11} strokeWidth={2} /> {t('breaks.origins.' + d.origin)}
                     </Badge>
-                  : <Badge tone="neutral">ajout manuel</Badge>}
+                  : <Badge tone="neutral">{t('breaks.originManual')}</Badge>}
                 {d.origin === 'manual' && (
-                  <button onClick={() => setManual((m) => m.filter((x) => x !== d.date))} className="text-subtle hover:text-fg ml-1" aria-label="Retirer"><X size={13} /></button>
+                  <button onClick={() => setManual((m) => m.filter((x) => x !== d.date))} className="text-subtle hover:text-fg ml-1" aria-label={t('breaks.remove')}><X size={13} /></button>
                 )}
               </li>
             ))}
@@ -260,46 +260,46 @@ export default function VoletRuptures({ sid, series, active, onActive, statusByN
         )}
         <div className="mt-3 flex items-end gap-2">
           <div>
-            <Label htmlFor="newbreak">Ajouter une date connue</Label>
+            <Label htmlFor="newbreak">{t('breaks.addKnownDate')}</Label>
             <Input id="newbreak" type="date" value={newDate} onChange={(e) => setNewDate(e.target.value)} className="w-44" />
           </div>
-          <Button size="sm" variant="secondary" icon={Plus} onClick={addManual}>Ajouter</Button>
+          <Button size="sm" variant="secondary" icon={Plus} onClick={addManual}>{t('breaks.add')}</Button>
         </div>
       </Card>
 
       {/* Tests */}
       <Card className="p-5 mt-4">
-        <span className="eyebrow">Tester</span>
+        <span className="eyebrow">{t('breaks.testEyebrow')}</span>
         <div className="mt-3 flex flex-wrap items-end gap-3">
           <div className="flex flex-wrap gap-1.5">
-            {TESTS.map((t) => (
-              <span key={t.value} className="inline-flex items-center gap-1">
-                <button type="button" onClick={() => setTestType(t.value)} aria-pressed={testType === t.value}
+            {TESTS.map((tst) => (
+              <span key={tst.value} className="inline-flex items-center gap-1">
+                <button type="button" onClick={() => setTestType(tst.value)} aria-pressed={testType === tst.value}
                   className={cn('px-3 py-1.5 rounded-token text-[12.5px] font-medium border transition-colors duration-token',
-                    testType === t.value ? 'border-[var(--accent)] text-accent bg-accent-weak' : 'border-border text-muted hover:text-fg hover:bg-surface-2')}>
-                  {t.label}
+                    testType === tst.value ? 'border-[var(--accent)] text-accent bg-accent-weak' : 'border-border text-muted hover:text-fg hover:bg-surface-2')}>
+                  {t('breaks.tests.' + tst.value)}
                 </button>
-                <InfoPopover entry={t.info} />
+                <InfoPopover entry={tst.info} />
               </span>
             ))}
           </div>
           <div className="w-40">
-            <Label htmlFor="spec">Spécification</Label>
+            <Label htmlFor="spec">{t('breaks.specLabel')}</Label>
             <Select id="spec" value={spec} onChange={(e) => setSpec(e.target.value)}>
-              <option value="level">Niveau (moyenne)</option>
-              <option value="trend">Niveau + tendance</option>
+              <option value="level">{t('breaks.specLevel')}</option>
+              <option value="trend">{t('breaks.specTrend')}</option>
             </Select>
           </div>
           {testType === 'chow' && (
             <div className="w-40">
-              <Label htmlFor="chowdate">Date testée</Label>
+              <Label htmlFor="chowdate">{t('breaks.testedDate')}</Label>
               <Select id="chowdate" value={chowDate} onChange={(e) => setChowDate(e.target.value)}>
                 {allDates.length === 0 && <option value="">—</option>}
                 {allDates.map((d) => <option key={d.date} value={d.date}>{d.date}</option>)}
               </Select>
             </div>
           )}
-          <Button icon={Play} loading={running} onClick={runTest} disabled={testType === 'chow' && !chowDate}>Lancer le test</Button>
+          <Button icon={Play} loading={running} onClick={runTest} disabled={testType === 'chow' && !chowDate}>{t('breaks.runTest')}</Button>
         </div>
 
         {/* Reglages propres a Bai-Perron. Ils etaient figes dans le code (5
@@ -309,26 +309,26 @@ export default function VoletRuptures({ sid, series, active, onActive, statusByN
         {testType === 'bairperron' && (
           <div className="mt-3 flex flex-wrap items-end gap-3 rounded-token bg-surface-2 px-4 py-3">
             <div className="w-44">
-              <Label htmlFor="nbreaks" hint="Vide : le critere LWZ tranche.">
-                Nombre de ruptures
+              <Label htmlFor="nbreaks" hint={t('breaks.nBreaksHint')}>
+                {t('breaks.nBreaksLabel')}
               </Label>
               <Select id="nbreaks" value={nBreaks == null ? '' : String(nBreaks)}
                       onChange={(e) => setNBreaks(e.target.value === '' ? null : Number(e.target.value))}>
-                <option value="">Laisser le critere decider</option>
+                <option value="">{t('breaks.letCriterionDecide')}</option>
                 {Array.from({ length: (testResult?.max_breaks ?? 5) + 1 }, (_, i) => (
-                  <option key={i} value={i}>{i === 0 ? 'Aucune (0)' : i}</option>
+                  <option key={i} value={i}>{i === 0 ? t('breaks.noneZero') : i}</option>
                 ))}
               </Select>
             </div>
             <div className="w-36">
-              <Label htmlFor="maxbreaks" hint="Plafond explore.">Maximum</Label>
+              <Label htmlFor="maxbreaks" hint={t('breaks.maxHint')}>{t('breaks.maxLabel')}</Label>
               <Input id="maxbreaks" type="number" min={1} max={9} value={maxBreaks ?? ''}
                      placeholder={String(testResult?.max_breaks ?? 5)}
                      onChange={(e) => setMaxBreaks(e.target.value === '' ? null : Number(e.target.value))} />
             </div>
             <div className="w-44">
-              <Label htmlFor="trim" hint="Part de l'echantillon par segment.">
-                Longueur minimale (h)
+              <Label htmlFor="trim" hint={t('breaks.trimHint')}>
+                {t('breaks.trimLabel')}
               </Label>
               <Input id="trim" type="number" min={0.05} max={0.35} step={0.05} value={trim ?? ''}
                      placeholder={testResult?.trim != null ? String(testResult.trim) : '0.20'}
@@ -336,11 +336,14 @@ export default function VoletRuptures({ sid, series, active, onActive, statusByN
             </div>
             {testResult?.min_segment != null && (
               <p className="text-[11.5px] text-subtle leading-snug max-w-[22rem] pb-1.5">
-                Chaque segment compte au moins{' '}
-                <span className="font-mono text-fg">{testResult.min_segment}</span> observations
-                {testResult.n != null ? ` sur ${testResult.n}` : ''} ; au plus{' '}
-                <span className="font-mono text-fg">{testResult.max_breaks}</span> rupture(s) sont
-                donc explorables.
+                {t('breaks.segmentNoteA')}{' '}
+                <span className="font-mono text-fg">{testResult.min_segment}</span> {t('breaks.segmentNoteB')}
+                {testResult.n != null ? t('breaks.segmentNoteOutOf', { n: testResult.n }) : ''}
+                {/* L'espace avant le point-virgule est une typographie FRANÇAISE :
+                    il vit donc dans la valeur traduite, pas dans le gabarit JSX. */}
+                {t('breaks.segmentNoteC')}{' '}
+                <span className="font-mono text-fg">{testResult.max_breaks}</span>{' '}
+                {t('breaks.segmentNoteD')}
               </p>
             )}
           </div>
@@ -363,7 +366,7 @@ export default function VoletRuptures({ sid, series, active, onActive, statusByN
               {testResult.svg && (
                 <div>
                   <div className="text-[12px] font-medium text-muted mb-1.5">
-                    Trajectoire de la statistique F
+                    {t('breaks.fTrajectory')}
                   </div>
                   <SvgFrame svg={testResult.svg} height={230} name="rupture_statistique_f" />
                 </div>
@@ -371,7 +374,7 @@ export default function VoletRuptures({ sid, series, active, onActive, statusByN
               {testResult.svg_bic && (
                 <div>
                   <div className="text-[12px] font-medium text-muted mb-1.5">
-                    Choix du nombre de ruptures (RSS et BIC)
+                    {t('breaks.bicChoice')}
                   </div>
                   <SvgFrame svg={testResult.svg_bic} height={230} name="rupture_bic" />
                 </div>
@@ -379,7 +382,7 @@ export default function VoletRuptures({ sid, series, active, onActive, statusByN
               {testResult.svg_segments && (
                 <div>
                   <div className="text-[12px] font-medium text-muted mb-1.5">
-                    Série et tendances de part et d'autre de la rupture
+                    {t('breaks.segmentsPlot')}
                   </div>
                   <SvgFrame svg={testResult.svg_segments} height={230} name="rupture_tendances" />
                 </div>
@@ -393,18 +396,18 @@ export default function VoletRuptures({ sid, series, active, onActive, statusByN
             {asArray(testResult.table).length > 0 && (
               <div className="mt-4">
                 <div className="text-[12px] font-medium text-muted mb-1.5">
-                  Comparaison des critères
+                  {t('breaks.criteriaComparison')}
                 </div>
                 <div className="overflow-x-auto rounded-token-md border border-border">
                   <table className="w-full text-[12.5px]">
                     <thead>
                       <tr className="bg-surface-2 text-subtle">
-                        <th className="text-left font-medium px-3 py-2">Ruptures</th>
+                        <th className="text-left font-medium px-3 py-2">{t('breaks.colBreaks')}</th>
                         <th className="text-right font-medium px-3 py-2">RSS</th>
-                        <th className="text-right font-medium px-3 py-2">Gain</th>
+                        <th className="text-right font-medium px-3 py-2">{t('breaks.colGain')}</th>
                         <th className="text-right font-medium px-3 py-2">BIC</th>
                         <th className="text-right font-medium px-3 py-2">LWZ</th>
-                        <th className="text-left font-medium px-3 py-2">Retenu</th>
+                        <th className="text-left font-medium px-3 py-2">{t('breaks.colKept')}</th>
                       </tr>
                     </thead>
                     <tbody className="divide-y divide-border">
@@ -418,7 +421,7 @@ export default function VoletRuptures({ sid, series, active, onActive, statusByN
                           <td className="px-3 py-1.5 text-right font-mono tabular-nums text-muted">{fmtNum(row.LWZ)}</td>
                           <td className="px-3 py-1.5">
                             <span className="inline-flex flex-wrap gap-1">
-                              {row.optimal && <Badge tone="accent">retenu</Badge>}
+                              {row.optimal && <Badge tone="accent">{t('breaks.badgeKept')}</Badge>}
                               {row.best_lwz && !row.optimal && <Badge tone="neutral">LWZ</Badge>}
                               {row.best_bic && <Badge tone="neutral">BIC</Badge>}
                             </span>
@@ -429,11 +432,7 @@ export default function VoletRuptures({ sid, series, active, onActive, statusByN
                   </table>
                 </div>
                 <p className="mt-2 text-[11.5px] text-subtle leading-relaxed">
-                  Le nombre retenu est l'argmin du LWZ, un critère de Schwarz modifié à pénalité
-                  plus lourde. Le BIC de <span className="font-mono">strucchange</span> ne compte pas
-                  les dates de rupture parmi les paramètres estimés : il en retient donc trop, et
-                  d'autant plus que les erreurs sont autocorrélées. Le gain est la baisse relative de
-                  RSS apportée par la rupture supplémentaire.
+                  {t('breaks.criteriaNoteBefore')}<span className="font-mono">strucchange</span>{t('breaks.criteriaNoteAfter')}
                 </p>
               </div>
             )}
@@ -444,9 +443,9 @@ export default function VoletRuptures({ sid, series, active, onActive, statusByN
             {(asArray(testResult.breaks).length > 0 || testResult.break_date) && (
               <div className="mt-4 rounded-token-md border border-border p-4">
                 <div className="flex flex-wrap items-center gap-2 mb-2">
-                  <span className="eyebrow flex-1">Dates candidates du test</span>
+                  <span className="eyebrow flex-1">{t('breaks.testDatesEyebrow')}</span>
                   <Button size="sm" variant="secondary" icon={Plus} onClick={reportTestDates}>
-                    Reporter dans « Décider »
+                    {t('breaks.reportToDecide')}
                   </Button>
                 </div>
                 <ul className="space-y-1">
@@ -458,7 +457,7 @@ export default function VoletRuptures({ sid, series, active, onActive, statusByN
                       <span className="font-mono text-fg">{b.date}</span>
                       {b.ci_low && b.ci_high && (
                         <span className="text-subtle">
-                          date incertaine, entre <span className="font-mono">{b.ci_low}</span> et{' '}
+                          {t('breaks.uncertainDate')} <span className="font-mono">{b.ci_low}</span> {t('breaks.uncertainAnd')}{' '}
                           <span className="font-mono">{b.ci_high}</span>
                         </span>
                       )}
@@ -476,22 +475,19 @@ export default function VoletRuptures({ sid, series, active, onActive, statusByN
               <p className="text-[13px] text-fg leading-relaxed">{testResult.verdict_fr}</p>
               {testResult.h0_fr && (
                 <p className="text-[12px] text-subtle leading-relaxed">
-                  <span className="font-medium">H0 :</span> {testResult.h0_fr}{' · '}
-                  <span className="font-medium">H1 :</span> {testResult.h1_fr}
+                  <span className="font-medium">{t('breaks.h0Label')}</span> {testResult.h0_fr}{' · '}
+                  <span className="font-medium">{t('breaks.h1Label')}</span> {testResult.h1_fr}
                 </p>
               )}
               {testResult.svg && (
                 <p className="text-[12px] text-subtle leading-relaxed">
-                  Sur le graphique de gauche, le seuil d'Andrews est en tirets et la date la plus
-                  probable en trait plein. À droite, le trait épais est la tendance ajustée
-                  séparément sur chaque segment.
+                  {t('breaks.plotLegend')}
                 </p>
               )}
               <div className="pt-2.5 border-t border-border flex items-start gap-1.5">
                 <p className="text-[12.5px] text-fg leading-relaxed flex-1">
-                  <span className="font-medium">Ces ruptures restent des candidates.</span>{' '}
-                  Leur verdict sera tranché à l'étape Stationnarisation, avec les tests de racine
-                  unitaire.
+                  <span className="font-medium">{t('breaks.stillCandidatesStrong')}</span>{' '}
+                  {t('breaks.stillCandidatesRest')}
                 </p>
                 <InfoPopover entry={prepareInfo.breaks_verdict_deferred} />
               </div>
@@ -502,20 +498,20 @@ export default function VoletRuptures({ sid, series, active, onActive, statusByN
 
       {/* Décision */}
       <Card className="p-5 mt-4">
-        <span className="eyebrow">Décider</span>
+        <span className="eyebrow">{t('breaks.decideEyebrow')}</span>
         <div className="mt-3 flex flex-wrap items-end gap-3">
           <div className="w-40">
-            <Label htmlFor="kind">Type d'indicatrice</Label>
+            <Label htmlFor="kind">{t('breaks.dummyKind')}</Label>
             <Select id="kind" value={kind} onChange={(e) => setKind(e.target.value)}>
-              <option value="level">Niveau</option>
-              <option value="trend">Tendance</option>
+              <option value="level">{t('breaks.kindLevel')}</option>
+              <option value="trend">{t('breaks.kindTrend')}</option>
             </Select>
           </div>
           <Button size="sm" icon={Check} loading={deciding} onClick={() => decide('conserver_candidat')}
-            disabled={Object.values(selected).filter(Boolean).length === 0}>Conserver comme candidat</Button>
+            disabled={Object.values(selected).filter(Boolean).length === 0}>{t('breaks.keepAsCandidate')}</Button>
           <Button size="sm" variant="secondary" icon={X} loading={deciding} onClick={() => decide('ecarter')}
-            disabled={Object.values(selected).filter(Boolean).length === 0}>Écarter</Button>
-          <Button size="sm" variant="ghost" icon={Ban} loading={deciding} onClick={() => decide('aucune_action')}>Aucune action</Button>
+            disabled={Object.values(selected).filter(Boolean).length === 0}>{t('breaks.discard')}</Button>
+          <Button size="sm" variant="ghost" icon={Ban} loading={deciding} onClick={() => decide('aucune_action')}>{t('breaks.noAction')}</Button>
         </div>
         {decided && (
           <div className="mt-3 flex items-center gap-2 text-[13px] text-[var(--success)]">

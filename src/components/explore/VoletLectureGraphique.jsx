@@ -6,6 +6,7 @@
    ========================================================================== */
 
 import { useMemo } from 'react'
+import { useTranslation } from 'react-i18next'
 import { Section } from '../shared/ui.jsx'
 import SeriesChips from './SeriesChips.jsx'
 import ExploreGrid from './ExploreGrid.jsx'
@@ -14,6 +15,7 @@ import useExplore from './useExplore.js'
 import { api } from '../../lib/api.js'
 
 export default function VoletLectureGraphique({ sid, seriesList, labels, bounds, selected, onSelectedChange }) {
+  const { t } = useTranslation('explore')
   const key = selected.join('|')
   const { data } = useExplore((/* theme */) => api.explore.identityCard(sid, selected), [sid, key])
 
@@ -25,8 +27,8 @@ export default function VoletLectureGraphique({ sid, seriesList, labels, bounds,
 
   return (
     <Section
-      eyebrow="Volet" title="Lecture graphique"
-      subtitle="Choisissez les séries à observer. Chaque carte donne la courbe et sa carte d'identité. La moyenne et la variance n'y figurent pas : sur une série non stationnaire, elles dépendent du temps et n'estiment rien de stable."
+      eyebrow={t('lecture.eyebrow')} title={t('lecture.title')}
+      subtitle={t('lecture.subtitle')}
     >
       <div className="mb-5">
         <SeriesChips series={seriesList} selected={selected} onChange={onSelectedChange} />

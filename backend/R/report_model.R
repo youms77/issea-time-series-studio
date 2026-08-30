@@ -34,19 +34,15 @@
 REPORT_MODE <- "light"   # le document est toujours en thème clair (TS-100)
 
 # ---- Catalogue des sections (ordre du parcours) ------------------------------
-REPORT_SECTIONS <- list(
-  list(id = "donnees",       title_fr = "Données"),
-  list(id = "exploration",   title_fr = "Exploration"),
-  list(id = "preparation",   title_fr = "Préparation"),
-  list(id = "stationnarite", title_fr = "Nature de la série et stationnarisation"),
-  list(id = "modeles",       title_fr = "Modèles estimés"),
-  list(id = "evaluation",    title_fr = "Évaluation et comparaison"),
-  list(id = "prevision",     title_fr = "Prévision"),
-  list(id = "dynamique",     title_fr = "Analyse dynamique"),
-  list(id = "limites",       title_fr = "Limites et honnêteté méthodologique")
-)
+# Le catalogue ne porte QUE les identifiants : une constante évaluée au
+# source() du fichier figerait la langue au démarrage du serveur (même piège
+# que MODEL_REGISTRY). Le titre est résolu par report_section_title() à chaque
+# requête.
+REPORT_SECTION_IDS <- c("donnees", "exploration", "preparation", "stationnarite",
+                        "modeles", "evaluation", "prevision", "dynamique", "limites")
 
-REPORT_SECTION_IDS <- vapply(REPORT_SECTIONS, function(s) s$id, character(1))
+#' Titre d'une section, dans la langue de la requête en cours.
+report_section_title <- function(id) tr_(paste0("rp_sec_", id))
 
 # ---- Fabriques de blocs ------------------------------------------------------
 # Un bloc est une liste typée. Les rendus dispatchent sur `type` : tout type
@@ -68,7 +64,7 @@ REPORT_SECTION_IDS <- vapply(REPORT_SECTIONS, function(s) s$id, character(1))
 
 #' Tableau clé/valeur (carte d'identité, spécification d'un modèle…).
 .rb_kv <- function(caption_fr, pairs) {
-  .rb_table(caption_fr, c("Élément", "Valeur"),
+  .rb_table(caption_fr, c(tr_("rp_kv_element"), tr_("rp_kv_valeur")),
             lapply(names(pairs), function(k) c(k, as.character(pairs[[k]]))))
 }
 
@@ -79,21 +75,28 @@ REPORT_SECTION_IDS <- vapply(REPORT_SECTIONS, function(s) s$id, character(1))
 }
 
 # ---- Aides de formatage ------------------------------------------------------
+# Alias historique : la logique vit désormais dans lang_marks() (i18n.R),
+# partagée avec gg_theme.R et explore_*.R. Conservé pour ne pas casser les
+# appelants existants (ai_question_bank.R notamment).
+.rm_marks <- lang_marks
+
 .rm_num <- function(x, digits = 4) {
-  if (is.null(x) || length(x) == 0) return("n.d.")
+  if (is.null(x) || length(x) == 0) return(tr_("rp_nd"))
   v <- suppressWarnings(as.numeric(x[1]))
-  if (is.na(v) || !is.finite(v)) return("n.d.")
-  formatC(v, digits = digits, format = "g", big.mark = " ", decimal.mark = ",")
+  if (is.na(v) || !is.finite(v)) return(tr_("rp_nd"))
+  mk <- .rm_marks()
+  formatC(v, digits = digits, format = "g", big.mark = mk$big, decimal.mark = mk$dec)
 }
 
 .rm_int <- function(x) {
-  if (is.null(x) || length(x) == 0) return("n.d.")
+  if (is.null(x) || length(x) == 0) return(tr_("rp_nd"))
   v <- suppressWarnings(as.integer(x[1]))
-  if (is.na(v)) return("n.d.")
-  formatC(v, format = "d", big.mark = " ")
+  if (is.na(v)) return(tr_("rp_nd"))
+  formatC(v, format = "d", big.mark = .rm_marks()$big)
 }
 
-.rm_chr <- function(x, fallback = "n.d.") {
+.rm_chr <- function(x, fallback = NULL) {
+  if (is.null(fallback)) fallback <- tr_("rp_nd")
   if (is.null(x) || length(x) == 0) return(fallback)
   v <- as.character(x[1])
   if (is.na(v) || !nzchar(v)) fallback else v
@@ -122,6 +125,74 @@ REPORT_SECTION_IDS <- vapply(REPORT_SECTIONS, function(s) s$id, character(1))
 
 .rm_compact <- function(blocks) Filter(Negate(is.null), blocks)
 
+#' Guillemets typographiques selon la langue : « … » en français, “ … ” en
+#' anglais. Ils entourent des libellés de série ou de modèle dans plusieurs
+#' phrases de la section « Limites ».
+.rm_quote <- function(x) {
+  if (identical(lang_get(), "en")) sprintf("\u201c%s\u201d", x)
+  else sprintf("\u00ab %s \u00bb", x)
+}
+
+#' Libellé de fréquence relu du CODE plutôt que du champ `frequency_fr` : ce
+#' dernier a été stocké dans la langue de la requête d'importation (règle T4 :
+#' tout champ traduit STOCKÉ doit être relocalisé à la lecture).
+.rm_freq <- function(meta) {
+  code <- .rm_chr(meta$frequency, "")
+  if (nzchar(code)) {
+    lbl <- tryCatch(freq_label(code), error = function(e) "")
+    if (nzchar(lbl)) return(lbl)
+  }
+  .rm_chr(meta$frequency_fr)
+}
+
+#' Nom d'un modèle relocalisé : `label_fr` a été figé à l'estimation, donc dans
+#' la langue d'alors. Le registre, lui, répond dans la langue courante.
+.rm_model_label <- function(m) {
+  id <- .rm_chr(m$model_id %||% m$id, "")
+  if (nzchar(id)) {
+    lbl <- tryCatch({
+      entry <- if (identical(.rm_chr(m$module, ""), "ml")) ml_registry_find(id) else registry_find(id)
+      if (is.null(entry)) NULL else {
+        e <- if (identical(.rm_chr(m$module, ""), "ml")) ml_model_localize(entry) else model_localize(entry)
+        .rm_chr(e$label_fr %||% e$name_fr, "")
+      }
+    }, error = function(e) NULL)
+    if (!is.null(lbl) && nzchar(lbl)) return(lbl)
+  }
+  .rm_chr(m$label_fr)
+}
+
+#' Idem pour une ligne de classement et pour la prévision retenue : les deux
+#' portent un `run_id`, et fc_run_label() sait relire le registre du bon module.
+.rm_run_label <- function(sid, r) {
+  rid <- .rm_chr(r$run_id, "")
+  if (nzchar(rid)) {
+    lbl <- tryCatch({
+      rec <- runs_get(sid, rid)
+      if (is.null(rec)) NULL else fc_run_label(rec)
+    }, error = function(e) NULL)
+    if (!is.null(lbl) && nzchar(lbl)) return(lbl)
+  }
+  .rm_chr(r$label_fr)
+}
+
+#' Meilleur modèle : `ev$best_model` est un libellé figé à l'évaluation. La
+#' première ligne non naïve du classement porte un run_id, donc de quoi relire
+#' le registre dans la langue courante.
+.rm_best_model <- function(sid, ev) {
+  rk <- Filter(function(r) !isTRUE(r$is_baseline), ev$ranking %||% list())
+  if (length(rk) > 0) {
+    lbl <- .rm_run_label(sid, rk[[1]])
+    if (nzchar(lbl) && !identical(lbl, tr_("rp_nd"))) return(lbl)
+  }
+  .rm_chr(ev$best_model)
+}
+
+.rm_fc_label <- function(sid, fc) {
+  lbl <- .rm_run_label(sid, list(run_id = fc$run_id, label_fr = fc$model_fr))
+  if (identical(lbl, tr_("rp_nd"))) .rm_chr(fc$model_fr) else lbl
+}
+
 # ==============================================================================
 # Sections
 # Chaque constructeur renvoie list(completeness = "done"|"partial"|"absent",
@@ -134,44 +205,49 @@ REPORT_SECTION_IDS <- vapply(REPORT_SECTIONS, function(s) s$id, character(1))
   meta <- ctx$meta %||% list()
   if (is.null(meta$n_obs)) {
     return(list(completeness = "absent", blocks = list(
-      .rb_par("Aucune donnée n'a été importée : cette section reste vide."))))
+      .rb_par(tr_("rp_data_absent")))))
   }
 
   test_fr <- if (isTRUE(meta$test_reserved) && (meta$test_h %||% 0) > 0) {
-    sprintf("%s observation(s) réservée(s) à l'évaluation finale", .rm_int(meta$test_h))
-  } else "aucun jeu de test réservé"
+    tr_("rp_data_test_reserved", .rm_int(meta$test_h))
+  } else tr_("rp_data_test_none")
 
   blocks <- list(
-    .rb_par(sprintf(
-      "L'analyse porte sur le jeu de données « %s », à fréquence %s, couvrant la période du %s au %s, soit %s observations et %s série(s).",
-      .rm_chr(meta$dataset_name), .rm_chr(meta$frequency_fr),
+    # La fréquence s'insère ici dans une phrase (« à fréquence mensuelle » /
+    # « at monthly frequency ») : le libellé du registre est capitalisé, il faut
+    # le rabaisser, alors que la carte d'identité le garde tel quel.
+    .rb_par(tr_("rp_data_intro",
+      .rm_chr(meta$dataset_name), tolower(.rm_freq(meta)),
       .rm_chr(meta$start), .rm_chr(meta$end),
       .rm_int(meta$n_obs), .rm_int(meta$n_series))),
-    .rb_kv("Carte d'identité du jeu de données", list(
-      "Jeu de données"       = .rm_chr(meta$dataset_name),
-      "Fréquence"            = .rm_chr(meta$frequency_fr),
-      "Début"                = .rm_chr(meta$start),
-      "Fin"                  = .rm_chr(meta$end),
-      "Observations"         = .rm_int(meta$n_obs),
-      "Séries"               = .rm_int(meta$n_series),
-      "Valeurs manquantes"   = .rm_int(meta$n_missing %||% 0),
-      "Jeu de test"          = test_fr))
+    .rb_kv(tr_("rp_data_card"), setNames(list(
+      .rm_chr(meta$dataset_name),
+      .rm_freq(meta),
+      .rm_chr(meta$start),
+      .rm_chr(meta$end),
+      .rm_int(meta$n_obs),
+      .rm_int(meta$n_series),
+      .rm_int(meta$n_missing %||% 0),
+      test_fr),
+      c(tr_("rp_data_k_dataset"), tr_("rp_data_k_freq"), tr_("rp_data_k_start"),
+        tr_("rp_data_k_end"), tr_("rp_data_k_obs"), tr_("rp_data_k_series"),
+        tr_("rp_data_k_missing"), tr_("rp_data_k_test"))))
   )
 
   series <- ctx$series %||% list()
   if (length(series) > 0) {
     rows <- lapply(names(series), function(s)
       c(.rm_chr(series[[s]]$label, s), s))
-    blocks <- c(blocks, list(.rb_table("Séries retenues", c("Libellé", "Identifiant"), rows)))
+    blocks <- c(blocks, list(.rb_table(tr_("rp_data_series_tbl"),
+                                       c(tr_("rp_data_col_label"), tr_("rp_data_col_id")), rows)))
   }
 
   if (isTRUE(meta$test_reserved) && (meta$test_h %||% 0) > 0) {
-    blocks <- c(blocks, list(.rb_callout("info", "Jeu de test réservé dès l'importation",
-      sprintf("Le découpage est temporel (les %s dernières observations), jamais aléatoire. Ce jeu est resté invisible jusqu'à l'étape d'évaluation : aucune métrique de test n'a pu influencer le choix des modèles.",
-              .rm_int(meta$test_h)))))
+    blocks <- c(blocks, list(.rb_callout("info", tr_("rp_data_co_test_title"),
+      tr_("rp_data_co_test_text", .rm_int(meta$test_h)))))
   } else {
-    blocks <- c(blocks, list(.rb_callout("warning", "Aucun jeu de test réservé",
-      "Faute de test réservé à l'importation, aucune évaluation hors échantillon n'est possible : les performances affichées, s'il y en a, portent sur les données d'estimation et sont donc optimistes.")))
+    blocks <- c(blocks, list(.rb_callout("warning", tr_("rp_data_co_notest_title"),
+      tr_("rp_data_co_notest_text"))))
   }
 
   if (with_plots) {
@@ -181,10 +257,9 @@ REPORT_SECTION_IDS <- vapply(REPORT_SECTIONS, function(s) s$id, character(1))
       df_long <- do.call(rbind, lapply(snames, function(s)
         data.frame(date = tr$dates, series = s, label = series_label(tr, s),
                    value = as.numeric(tr$values[[s]]), stringsAsFactors = FALSE)))
-      note <- if (tr$n_test > 0)
-        sprintf("Train uniquement : les %d dernière(s) observation(s) sont réservées au test.", tr$n_test)
-        else "Aucun jeu de test réservé : la totalité de la série est affichée."
-      fig <- .rm_fig("Série(s) importée(s), sur la partie d'estimation",
+      note <- if (tr$n_test > 0) tr_("rp_data_note_train", tr$n_test)
+        else tr_("rp_data_note_full")
+      fig <- .rm_fig(tr_("rp_data_fig"),
                      plot_series(df_long, tr, list(colors = list(), log_y = FALSE,
                                                    show_points = FALSE, ma_order = 0,
                                                    note = note), REPORT_MODE))
@@ -203,11 +278,10 @@ REPORT_SECTION_IDS <- vapply(REPORT_SECTIONS, function(s) s$id, character(1))
 
   if (length(expl) == 0 && is.null(scan)) {
     return(list(completeness = "absent", blocks = list(
-      .rb_par("L'étape d'exploration n'a pas été parcourue : aucun diagnostic n'est disponible."))))
+      .rb_par(tr_("rp_expl_absent")))))
   }
 
-  blocks <- list(.rb_par(
-    "L'exploration observe et diagnostique sans rien modifier. Elle établit la nature de la série (variance, saisonnalité, structure de dépendance) et identifie des anomalies candidates, que les étapes suivantes trancheront."))
+  blocks <- list(.rb_par(tr_("rp_expl_intro")))
 
   if (length(expl) > 0) {
     # ATTENTION aux noms de champs : vérifiés contre routes/explore.R.
@@ -222,17 +296,19 @@ REPORT_SECTION_IDS <- vapply(REPORT_SECTIONS, function(s) s$id, character(1))
     rows <- lapply(names(expl), function(s) {
       e <- expl[[s]]
       se <- e$seasonality_exists %||% list()
-      seas_fr <- if (seas_na) "sans objet (série annuelle)"
-        else if (length(se) == 0) "non testée"
-        else if (isTRUE(se$value)) "présente" else "non détectée"
+      seas_fr <- if (seas_na) tr_("rp_expl_seas_na")
+        else if (length(se) == 0) tr_("rp_expl_seas_untested")
+        else if (isTRUE(se$value)) tr_("rp_expl_seas_present") else tr_("rp_expl_seas_absent")
       c(.rm_chr((ctx$series[[s]] %||% list())$label, s),
-        .rm_chr((e$transform_recommendation %||% list())$method, "aucune"),
+        .rm_chr((e$transform_recommendation %||% list())$method, tr_("rp_expl_transform_none")),
         seas_fr,
-        if (seas_na) "sans objet" else .rm_chr((e$seasonality_nature %||% list())$nature, "—"))
+        if (seas_na) tr_("rp_expl_na_short")
+        else .rm_chr((e$seasonality_nature %||% list())$nature, tr_("rp_dash")))
     })
     blocks <- c(blocks, list(.rb_table(
-      "Diagnostics d'exploration, par série",
-      c("Série", "Transformation recommandée", "Saisonnalité", "Nature"), rows)))
+      tr_("rp_expl_tbl"),
+      c(tr_("rp_expl_col_series"), tr_("rp_expl_col_transform"),
+        tr_("rp_expl_col_seas"), tr_("rp_expl_col_nature")), rows)))
 
     for (s in names(expl)) {
       just <- (expl[[s]]$transform_recommendation %||% list())$justification_fr
@@ -244,8 +320,8 @@ REPORT_SECTION_IDS <- vapply(REPORT_SECTIONS, function(s) s$id, character(1))
       readings <- .rm_as_chr_vec(expl[[s]]$acf_readings)
       if (length(readings) > 0) {
         blocks <- c(blocks, list(
-          .rb_head(sprintf("Lecture des corrélogrammes : %s",
-                           .rm_chr((ctx$series[[s]] %||% list())$label, s)), 4L),
+          .rb_head(tr_("rp_expl_acf_head",
+                       .rm_chr((ctx$series[[s]] %||% list())$label, s)), 4L),
           .rb_list(readings)))
       }
     }
@@ -255,10 +331,8 @@ REPORT_SECTION_IDS <- vapply(REPORT_SECTIONS, function(s) s$id, character(1))
     n_out <- length(scan$outliers %||% list())
     n_brk <- length(scan$breaks %||% list())
     blocks <- c(blocks, list(
-      .rb_head("Anomalies candidates repérées", 4L),
-      .rb_par(sprintf(
-        "Le balayage a repéré %s atypique(s) candidat(s) et %s rupture(s) candidate(s). Ces éléments sont des CANDIDATS : ils n'ont pas de valeur de verdict à ce stade : l'étape de préparation les examine et l'étape de stationnarisation tranche le cas des ruptures.",
-        .rm_int(n_out), .rm_int(n_brk)))))
+      .rb_head(tr_("rp_expl_anom_head"), 4L),
+      .rb_par(tr_("rp_expl_anom_text", .rm_int(n_out), .rm_int(n_brk)))))
   }
 
   list(completeness = if (visited) "done" else "partial", blocks = .rm_compact(blocks))
@@ -272,48 +346,58 @@ REPORT_SECTION_IDS <- vapply(REPORT_SECTIONS, function(s) s$id, character(1))
 
   if (!isTRUE(prep$done) && length(trs) == 0) {
     return(list(completeness = "absent", blocks = list(
-      .rb_par("L'étape de préparation n'a pas été finalisée : aucune correction n'a été figée."))))
+      .rb_par(tr_("rp_prep_absent")))))
   }
 
-  blocks <- list(.rb_par(
-    "La préparation corrige ce qui doit l'être, dans un ordre méthodologique contraint : structure du calendrier, valeurs manquantes, stabilisation de la variance, atypiques, puis ruptures candidates. Elle travaille sur une copie de travail ; les données importées restent intactes."))
+  blocks <- list(.rb_par(tr_("rp_prep_intro")))
 
   summ <- prep$summary %||% NULL
   if (!is.null(summ)) {
-    blocks <- c(blocks, list(.rb_kv("Ce que la préparation a fait", list(
-      "Séries préparées"        = .rm_int(summ$n_series),
-      "Imputations"             = .rm_int(summ$n_imputations),
-      "Transformations"         = .rm_int(summ$n_transforms),
-      "Atypiques traités"       = .rm_int(summ$n_outliers),
-      "Ruptures candidates"     = .rm_int(summ$n_breaks_candidates)))))
+    blocks <- c(blocks, list(.rb_kv(tr_("rp_prep_kv"), setNames(list(
+      .rm_int(summ$n_series),
+      .rm_int(summ$n_imputations),
+      .rm_int(summ$n_transforms),
+      .rm_int(summ$n_outliers),
+      .rm_int(summ$n_breaks_candidates)),
+      c(tr_("rp_prep_k_series"), tr_("rp_prep_k_imput"), tr_("rp_prep_k_transf"),
+        tr_("rp_prep_k_out"), tr_("rp_prep_k_breaks"))))))
   }
 
   if (length(trs) > 0) {
     rows <- lapply(trs, function(t) c(
       .rm_chr((ctx$series[[.rm_chr(t$series)]] %||% list())$label, .rm_chr(t$series)),
-      .rm_chr(t$type), .rm_chr(t$params_fr %||% t$params, "—")))
+      .rm_chr(t$type), .rm_chr(t$params_fr %||% t$params, tr_("rp_dash"))))
     blocks <- c(blocks, list(.rb_table(
-      "Transformations appliquées", c("Série", "Transformation", "Paramètres"), rows)))
+      tr_("rp_prep_tbl_transf"),
+      c(tr_("rp_expl_col_series"), tr_("rp_prep_col_transform"), tr_("rp_prep_col_params")), rows)))
   }
 
   outs <- anom$outliers %||% list()
   if (length(outs) > 0) {
     rows <- lapply(outs, function(o) c(
       .rm_chr((ctx$series[[.rm_chr(o$series)]] %||% list())$label, .rm_chr(o$series)),
-      .rm_chr(o$date), .rm_chr(o$type), .rm_chr(o$treatment_fr %||% o$treatment, "—")))
+      .rm_chr(o$date), .rm_chr(o$type), .rm_chr(o$treatment_fr %||% o$treatment, tr_("rp_dash"))))
     blocks <- c(blocks, list(.rb_table(
-      "Points atypiques détectés et traités", c("Série", "Date", "Type", "Traitement"), rows)))
+      tr_("rp_prep_tbl_out"),
+      c(tr_("rp_expl_col_series"), tr_("rp_prep_col_date"), tr_("rp_prep_col_type"),
+        tr_("rp_prep_col_treatment")), rows)))
   }
 
   brks <- anom$breaks %||% list()
   if (length(brks) > 0) {
     rows <- lapply(brks, function(b) c(
       .rm_chr((ctx$series[[.rm_chr(b$series)]] %||% list())$label, .rm_chr(b$series)),
-      .rm_chr(b$date), .rm_chr(b$verdict, "en attente"),
-      .rm_chr(b$justification_fr, "—")))
+      .rm_chr(b$date),
+      # `verdict` est un ENUM porteur de logique : c'est sa TRADUCTION AFFICHÉE
+      # qui change, jamais sa valeur (cf. src/lib/verdicts.js et §D du plan).
+      if (nzchar(.rm_chr(b$verdict, ""))) stat_break_verdict_fr(.rm_chr(b$verdict))
+        else tr_("rp_prep_verdict_pending"),
+      .rm_chr(b$justification_fr, tr_("rp_dash"))))
     blocks <- c(blocks, list(
-      .rb_table("Ruptures candidates et verdict", c("Série", "Date", "Verdict", "Justification"), rows),
-      .rb_par("Le verdict d'une rupture est délibérément différé à l'étape de stationnarisation : une rupture non prise en compte peut faire conclure à tort à une racine unitaire (biais de Perron), et inversement une racine unitaire peut simuler une rupture fictive.")))
+      .rb_table(tr_("rp_prep_tbl_breaks"),
+                c(tr_("rp_expl_col_series"), tr_("rp_prep_col_date"),
+                  tr_("rp_prep_col_verdict"), tr_("rp_prep_col_just")), rows),
+      .rb_par(tr_("rp_prep_breaks_note"))))
   }
 
   list(completeness = if (isTRUE(prep$done)) "done" else "partial", blocks = .rm_compact(blocks))
@@ -326,11 +410,10 @@ REPORT_SECTION_IDS <- vapply(REPORT_SECTIONS, function(s) s$id, character(1))
 
   if (!isTRUE(st$done) && is.null(summ)) {
     return(list(completeness = "absent", blocks = list(
-      .rb_par("L'étape de stationnarisation n'a pas été finalisée : aucun verdict de stationnarité n'a été posé."))))
+      .rb_par(tr_("rp_stat_absent")))))
   }
 
-  blocks <- list(.rb_par(
-    "Cette étape établit la NATURE de la série (tendance déterministe ou stochastique, saisonnalité déterministe ou stochastique) puis la met en conformité avec les hypothèses des modèles. Le verdict de racine unitaire suit une stratégie séquentielle, et tranche conjointement le cas des ruptures candidates."))
+  blocks <- list(.rb_par(tr_("rp_stat_intro")))
 
   if (!is.null(summ)) {
     # Cf. section Exploration : « sans objet » plutôt qu'un tiret muet, quand la
@@ -338,14 +421,16 @@ REPORT_SECTION_IDS <- vapply(REPORT_SECTIONS, function(s) s$id, character(1))
     seas_na_st <- !isTRUE(journey_applicability(sid)$seasonal_possible)
     rows <- lapply(summ, function(r) c(
       .rm_chr(r$label, .rm_chr(r$series)),
-      .rm_chr(r$verdict),
-      .rm_chr(r$trend_form, "—"),
-      if (seas_na_st) "sans objet" else .rm_chr(r$seasonality, "—"),
+      # Enum de verdict : traduit à l'affichage seulement (cf. §D du plan).
+      stat_verdict_fr(.rm_chr(r$verdict, "")),
+      .rm_chr(r$trend_form, tr_("rp_dash")),
+      if (seas_na_st) tr_("rp_expl_na_short") else .rm_chr(r$seasonality, tr_("rp_dash")),
       sprintf("d = %s, D = %s", .rm_int(r$d), .rm_int(r$D)),
       sprintf("p = %s, q = %s", .rm_int(r$p), .rm_int(r$q))))
     blocks <- c(blocks, list(.rb_table(
-      "Verdict et mise en stationnarité, par série",
-      c("Série", "Verdict", "Forme de tendance", "Saisonnalité", "Différenciation", "Ordres identifiés"),
+      tr_("rp_stat_tbl"),
+      c(tr_("rp_expl_col_series"), tr_("rp_prep_col_verdict"), tr_("rp_stat_col_trend"),
+        tr_("rp_expl_col_seas"), tr_("rp_stat_col_diff"), tr_("rp_stat_col_orders")),
       rows)))
   }
 
@@ -358,18 +443,18 @@ REPORT_SECTION_IDS <- vapply(REPORT_SECTIONS, function(s) s$id, character(1))
 
     ur <- row$unitroot %||% NULL
     if (!is.null(ur) && nzchar(.rm_chr(ur$conclusion_fr, ""))) {
-      sub <- c(sub, list(.rb_par(sprintf("Racine unitaire : %s", .rm_chr(ur$conclusion_fr)))))
+      sub <- c(sub, list(.rb_par(tr_("rp_stat_unitroot", .rm_chr(ur$conclusion_fr)))))
     }
     sn <- row$seasonality_nature_temporal %||% NULL
     if (!is.null(sn) && nzchar(.rm_chr(sn$justification_fr, ""))) {
-      sub <- c(sub, list(.rb_par(sprintf("Saisonnalité : %s", .rm_chr(sn$justification_fr)))))
+      sub <- c(sub, list(.rb_par(tr_("rp_stat_seasonality", .rm_chr(sn$justification_fr)))))
     }
     if (isTRUE(row$assumed)) {
-      sub <- c(sub, list(.rb_callout("warning", "Stationnarité assumée, non démontrée",
-        sprintf("Pour « %s », la stationnarité a été assumée par choix explicite plutôt qu'établie par les tests. Les résultats des modèles qui en dépendent doivent être lus avec cette réserve.", lbl))))
+      sub <- c(sub, list(.rb_callout("warning", tr_("rp_stat_assumed_title"),
+        tr_("rp_stat_assumed_text", lbl))))
     }
     if (length(sub) > 0) {
-      blocks <- c(blocks, list(.rb_head(sprintf("Détail : %s", lbl), 4L)), sub)
+      blocks <- c(blocks, list(.rb_head(tr_("rp_stat_detail", lbl), 4L)), sub)
     }
   }
 
@@ -381,31 +466,32 @@ REPORT_SECTION_IDS <- vapply(REPORT_SECTIONS, function(s) s$id, character(1))
   models <- ctx$models %||% list()
   if (length(models) == 0) {
     return(list(completeness = "absent", blocks = list(
-      .rb_par("Aucun modèle n'a été estimé : cette section reste vide."))))
+      .rb_par(tr_("rp_mod_absent")))))
   }
 
-  hyp_fr <- function(x) switch(.rm_chr(x, "n.d."),
-    "satisfaites" = "Hypothèses satisfaites",
-    "reserves"    = "Hypothèses avec réserves",
-    "réserves"    = "Hypothèses avec réserves",
-    "violees"     = "Hypothèses violées",
-    "violées"     = "Hypothèses violées",
-    "Diagnostics non consultés")
+  # Les valeurs testées ici sont des ENUMS stockés par l'étape 5 : elles ne
+  # changent pas de langue, seule leur traduction affichée change.
+  hyp_fr <- function(x) switch(.rm_chr(x, ""),
+    "satisfaites" = tr_("rp_mod_hyp_ok"),
+    "reserves"    = tr_("rp_mod_hyp_warn"),
+    "réserves"    = tr_("rp_mod_hyp_warn"),
+    "violees"     = tr_("rp_mod_hyp_bad"),
+    "violées"     = tr_("rp_mod_hyp_bad"),
+    tr_("rp_mod_hyp_none"))
 
   rows <- lapply(models, function(m) c(
-    .rm_chr(m$label_fr),
-    .rm_chr(m$spec_fr, "—"),
+    .rm_model_label(m),
+    .rm_chr(m$spec_fr, tr_("rp_dash")),
     paste(.rm_as_chr_vec(m$series), collapse = ", "),
-    .rm_chr(m$module, "—"),
+    .rm_chr(m$module, tr_("rp_dash")),
     .rm_num(m$aic, 6), .rm_num(m$bic, 6),
     hyp_fr(m$hypotheses_status)))
 
   blocks <- list(
-    .rb_par(sprintf(
-      "%s modèle(s) ont été estimés. Les critères AIC et BIC sont calculés sur les données d'estimation : ils mesurent l'ajustement pénalisé, pas la capacité de prévision ; cette dernière est établie à la section « Évaluation et comparaison », sur le jeu de test réservé.",
-      .rm_int(length(models)))),
-    .rb_table("Modèles estimés",
-              c("Modèle", "Spécification", "Série(s)", "Module", "AIC", "BIC", "Diagnostics"),
+    .rb_par(tr_("rp_mod_intro", .rm_int(length(models)))),
+    .rb_table(tr_("rp_mod_tbl"),
+              c(tr_("rp_mod_col_model"), tr_("rp_mod_col_spec"), tr_("rp_mod_col_series"),
+                tr_("rp_mod_col_module"), "AIC", "BIC", tr_("rp_mod_col_diag")),
               rows))
 
   # Figure « ajusté vs observé » par run : les données sont déjà en mémoire
@@ -417,11 +503,13 @@ REPORT_SECTION_IDS <- vapply(REPORT_SECTIONS, function(s) s$id, character(1))
       if (is.null(meta) || is.null(meta$observed) || is.null(meta$fitted)) next
       if (length(meta$fitted) != length(meta$observed) || length(meta$observed) < 2) next
       df <- rbind(
-        data.frame(date = meta$dates, value = as.numeric(meta$observed), serie = "Observé", stringsAsFactors = FALSE),
-        data.frame(date = meta$dates, value = as.numeric(meta$fitted),   serie = "Ajusté",  stringsAsFactors = FALSE))
+        data.frame(date = meta$dates, value = as.numeric(meta$observed),
+                   serie = tr_("rp_mod_obs"), stringsAsFactors = FALSE),
+        data.frame(date = meta$dates, value = as.numeric(meta$fitted),
+                   serie = tr_("rp_mod_fitted"), stringsAsFactors = FALSE))
       df <- df[is.finite(df$value), , drop = FALSE]
       if (nrow(df) < 4) next
-      fig <- .rm_fig(sprintf("Ajusté contre observé : %s", .rm_chr(m$label_fr)),
+      fig <- .rm_fig(tr_("rp_mod_fig", .rm_model_label(m)),
                      plot_fitted_observed(df, REPORT_MODE))
       if (!is.null(fig)) blocks <- c(blocks, list(fig))
     }
@@ -437,45 +525,44 @@ REPORT_SECTION_IDS <- vapply(REPORT_SECTIONS, function(s) s$id, character(1))
   ev <- ctx$evaluation %||% list()
   if (length(ev) == 0) {
     return(list(completeness = "absent", blocks = list(
-      .rb_par("Le jeu de test n'a pas été ouvert : aucune évaluation hors échantillon n'a été réalisée. Les modèles n'ont donc pas été confrontés à des données qu'ils n'avaient jamais vues."))))
+      .rb_par(tr_("rp_eval_absent")))))
   }
 
   blocks <- list(
-    .rb_par(sprintf(
-      "L'évaluation a été menée sur le jeu de test réservé à l'importation, resté invisible jusque-là. La métrique de classement retenue est %s. Cette action est irréversible : les modèles évalués ont été figés.",
-      toupper(.rm_chr(ev$metric_used)))),
-    .rb_kv("Résultat de l'évaluation", list(
-      "Série principale"        = .rm_chr(ev$primary_series),
-      "Métrique de classement"  = toupper(.rm_chr(ev$metric_used)),
-      "Meilleur modèle"         = .rm_chr(ev$best_model),
-      "Valeur de la métrique"   = .rm_num(ev$best_metric_value),
-      "Modèles évalués"         = .rm_int(length(ev$run_ids %||% list())))))
+    .rb_par(tr_("rp_eval_intro", toupper(.rm_chr(ev$metric_used)))),
+    .rb_kv(tr_("rp_eval_kv"), setNames(list(
+      .rm_chr(ev$primary_series),
+      toupper(.rm_chr(ev$metric_used)),
+      .rm_best_model(sid, ev),
+      .rm_num(ev$best_metric_value),
+      .rm_int(length(ev$run_ids %||% list()))),
+      c(tr_("rp_eval_k_series"), tr_("rp_eval_k_metric"), tr_("rp_eval_k_best"),
+        tr_("rp_eval_k_value"), tr_("rp_eval_k_count")))))
 
   # Classement complet : journalisé par P7 (context.evaluation$ranking).
   rk <- ev$ranking %||% list()
   if (length(rk) > 0) {
     rows <- lapply(rk, function(r) c(
-      .rm_int(r$rank), .rm_chr(r$label_fr),
+      .rm_int(r$rank), .rm_run_label(sid, r),
       .rm_num(r$rmse), .rm_num(r$mae), .rm_num(r$mape), .rm_num(r$theil_u),
-      if (isTRUE(r$is_baseline)) "Référence naïve" else "Modèle"))
+      if (isTRUE(r$is_baseline)) tr_("rp_eval_baseline") else tr_("rp_eval_model")))
     blocks <- c(blocks, list(.rb_table(
-      "Classement sur le jeu de test",
-      c("Rang", "Modèle", "RMSE", "MAE", "MAPE", "U de Theil", "Nature"), rows)))
-    blocks <- c(blocks, list(.rb_par(
-      "Le U de Theil vaut 1 pour une marche aléatoire : en dessous de 1, le modèle fait mieux que la persistance naïve ; au-dessus, il fait moins bien. Les lignes « Référence naïve » ne sont pas des modèles estimés mais les repères que tout modèle doit battre pour justifier sa complexité.")))
+      tr_("rp_eval_tbl"),
+      c(tr_("rp_eval_col_rank"), tr_("rp_mod_col_model"), "RMSE", "MAE", "MAPE",
+        tr_("rp_eval_col_theil"), tr_("rp_eval_col_kind")), rows)))
+    blocks <- c(blocks, list(.rb_par(tr_("rp_eval_theil_note"))))
   }
 
   dm <- ev$dm_tests %||% list()
   if (length(dm) > 0) {
-    blocks <- c(blocks, list(.rb_head("Les écarts sont-ils significatifs ?", 4L)))
+    blocks <- c(blocks, list(.rb_head(tr_("rp_eval_dm_head"), 4L)))
     for (t in dm) {
       blocks <- c(blocks, list(.rb_test(
         .rm_chr(t$label_fr), .rm_chr(t$h0_fr), .rm_chr(t$h1_fr),
         .rm_num(t$statistic), fmt_p_fr(t$p_value %||% NA_real_),
         .rm_chr(t$message_fr))))
     }
-    blocks <- c(blocks, list(.rb_par(
-      "Un écart de métrique n'est pas une preuve de supériorité : sur un test court, deux modèles peuvent être départagés par le hasard. Le test de Diebold-Mariano est ce qui permet de dire si l'écart observé tient.")))
+    blocks <- c(blocks, list(.rb_par(tr_("rp_eval_dm_note"))))
   }
 
   list(completeness = "done", blocks = .rm_compact(blocks))
@@ -486,12 +573,11 @@ REPORT_SECTION_IDS <- vapply(REPORT_SECTIONS, function(s) s$id, character(1))
   fc <- ctx$forecast %||% list()
   if (length(fc) == 0) {
     return(list(completeness = "absent", blocks = list(
-      .rb_par("Aucune prévision du futur n'a été produite et retenue : cette section reste vide."))))
+      .rb_par(tr_("rp_fc_absent")))))
   }
 
-  blocks <- list(.rb_par(sprintf(
-    "Prévision produite avec le modèle « %s », sur un horizon de %s période(s), ramenée à l'échelle d'origine des données.",
-    .rm_chr(fc$model_fr), .rm_int(fc$horizon))))
+  blocks <- list(.rb_par(tr_("rp_fc_intro",
+    .rm_fc_label(sid, fc), .rm_int(fc$horizon))))
 
   rows <- fc$rows %||% list()
   if (length(rows) > 0) {
@@ -499,13 +585,13 @@ REPORT_SECTION_IDS <- vapply(REPORT_SECTIONS, function(s) s$id, character(1))
       .rm_chr(r$date), .rm_num(r$point),
       .rm_num(r$lo80), .rm_num(r$hi80), .rm_num(r$lo95), .rm_num(r$hi95)))
     blocks <- c(blocks, list(.rb_table(
-      "Valeurs prévues et intervalles",
-      c("Date", "Prévision", "Borne basse 80 %", "Borne haute 80 %", "Borne basse 95 %", "Borne haute 95 %"),
+      tr_("rp_fc_tbl"),
+      c(tr_("rp_prep_col_date"), tr_("rp_fc_col_point"), tr_("rp_fc_col_lo80"),
+        tr_("rp_fc_col_hi80"), tr_("rp_fc_col_lo95"), tr_("rp_fc_col_hi95")),
       trows)))
   }
 
-  blocks <- c(blocks, list(.rb_callout("warning", "Ce que la prévision ne dit pas",
-    "L'intervalle s'élargit avec l'horizon parce que l'incertitude s'accumule. Il ne couvre QUE l'aléa du modèle retenu : il suppose que la structure estimée sur le passé reste valable, et n'intègre ni les ruptures futures, ni les erreurs de spécification, ni les chocs inédits.")))
+  blocks <- c(blocks, list(.rb_callout("warning", tr_("rp_fc_co_title"), tr_("rp_fc_co_text"))))
 
   list(completeness = "done", blocks = .rm_compact(blocks))
 }
@@ -524,10 +610,10 @@ REPORT_SECTION_IDS <- vapply(REPORT_SECTIONS, function(s) s$id, character(1))
     n_series <- as.integer((ctx$meta %||% list())$n_series %||% length(ctx$series %||% list()))
     if (!is.na(n_series) && n_series < 2) {
       return(list(completeness = "na", blocks = list(
-        .rb_par("L'analyse dynamique étudie comment plusieurs variables réagissent les unes aux autres. Elle est sans objet ici : l'analyse ne porte que sur une seule série, et une variable n'interagit pas avec elle-même."))))
+        .rb_par(tr_("rp_dyn_na")))))
     }
     return(list(completeness = "absent", blocks = list(
-      .rb_par("L'analyse dynamique n'a pas été menée : elle suppose un modèle multivarié (VAR ou VECM) estimé à l'étape de modélisation. Cette section reste donc vide."))))
+      .rb_par(tr_("rp_dyn_absent")))))
   }
 
   # Le squelette d'interprétation de P8 est DÉJÀ la forme structurée voulue :
@@ -536,16 +622,14 @@ REPORT_SECTION_IDS <- vapply(REPORT_SECTIONS, function(s) s$id, character(1))
   sc <- tryCatch(dyn_interpretation_scaffold(sid), error = function(e) NULL)
   if (is.null(sc)) {
     return(list(completeness = "partial", blocks = list(
-      .rb_par("Les résultats de l'analyse dynamique n'ont pas pu être relus."))))
+      .rb_par(tr_("rp_dyn_unreadable")))))
   }
 
   blocks <- list(
-    .rb_par(sprintf(
-      "Analyse conduite sur le modèle %s (%s), à l'échelle %s. Ordre d'identification retenu : %s.",
+    .rb_par(tr_("rp_dyn_intro",
       .rm_chr(sc$model_fr), .rm_chr(sc$representation_fr),
       .rm_chr(sc$scale_fr), .rm_chr(sc$order_fr))),
-    .rb_callout("info", "L'ordre d'identification est une hypothèse",
-      "Les réponses aux impulsions orthogonalisées dépendent de l'ordre choisi : il postule quelle variable ne réagit pas dans la période aux autres. Changer cet ordre change les résultats : ce n'est pas un réglage d'affichage mais une hypothèse économique à défendre."))
+    .rb_callout("info", tr_("rp_dyn_order_title"), tr_("rp_dyn_order_text")))
 
   for (s in sc$sections %||% list()) {
     pts <- .rm_as_chr_vec(s$points_fr)
@@ -557,7 +641,7 @@ REPORT_SECTION_IDS <- vapply(REPORT_SECTIONS, function(s) s$id, character(1))
 
   gaps <- .rm_as_chr_vec(sc$gaps_fr)
   if (length(gaps) > 0) {
-    blocks <- c(blocks, list(.rb_callout("warning", "Analyse dynamique partielle",
+    blocks <- c(blocks, list(.rb_callout("warning", tr_("rp_dyn_partial"),
                                          paste(gaps, collapse = " "))))
   }
 
@@ -584,33 +668,24 @@ REPORT_SECTION_IDS <- vapply(REPORT_SECTIONS, function(s) s$id, character(1))
 
   # (a) Pas de test réservé → aucune évaluation honnête possible.
   if (!isTRUE(meta$test_reserved) || (meta$test_h %||% 0) == 0) {
-    add("Aucune évaluation hors échantillon",
-        "Aucun jeu de test n'a été réservé à l'importation. Les modèles n'ont donc jamais été confrontés à des données inconnues d'eux : tout jugement de qualité repose sur l'ajustement aux données d'estimation, qui favorise mécaniquement les modèles les plus complexes.")
+    add(tr_("rp_lim_noeval_title"), tr_("rp_lim_noeval_text"))
   } else if (length(ev) == 0 && length(models) > 0) {
-    add("Jeu de test réservé mais non ouvert",
-        sprintf("%s observation(s) avaient été réservées à l'évaluation, mais l'évaluation sur le test n'a pas été lancée. Les modèles présentés ne sont donc comparés que sur des critères d'ajustement (AIC/BIC), pas sur leur capacité de prévision.",
-                .rm_int(meta$test_h)))
+    add(tr_("rp_lim_unopened_title"), tr_("rp_lim_unopened_text", .rm_int(meta$test_h)))
   }
 
   # (b) Test court : une comparaison sur trop peu de points ne départage rien.
   th <- as.integer(meta$test_h %||% 0)
   if (th > 0 && th < 8) {
-    add("Jeu de test très court",
-        sprintf("Le jeu de test ne compte que %s observation(s). Un classement établi sur si peu de points est fragile : l'écart entre deux modèles peut relever du hasard d'échantillonnage. Le test de Diebold-Mariano est ici le seul juge recevable, et il manquera souvent de puissance.",
-                .rm_int(th)))
+    add(tr_("rp_lim_shorttest_title"), tr_("rp_lim_shorttest_text", .rm_int(th)))
   }
 
   # (c) Échantillon court au regard de la saisonnalité.
   n_obs <- as.integer(meta$n_obs %||% 0)
   ppy <- suppressWarnings(as.integer(unname(FREQ_PERIODS_PER_YEAR[.rm_chr(meta$frequency, "")])))
   if (!is.na(ppy) && ppy >= 2 && n_obs > 0 && n_obs < 3 * ppy) {
-    add("Échantillon court au regard de la saisonnalité",
-        sprintf("La série compte %s observations pour une périodicité de %s : moins de trois cycles complets. L'estimation d'un profil saisonnier et les tests de saisonnalité manquent alors de puissance, et un modèle saisonnier risque d'ajuster du bruit.",
-                .rm_int(n_obs), .rm_int(ppy)))
+    add(tr_("rp_lim_seasshort_title"), tr_("rp_lim_seasshort_text", .rm_int(n_obs), .rm_int(ppy)))
   } else if (n_obs > 0 && n_obs < 30) {
-    add("Échantillon court",
-        sprintf("La série ne compte que %s observations. Les tests de racine unitaire ont une puissance faible sur de tels échantillons : ne pas rejeter l'hypothèse de racine unitaire n'y prouve pas grand-chose.",
-                .rm_int(n_obs)))
+    add(tr_("rp_lim_short_title"), tr_("rp_lim_short_text", .rm_int(n_obs)))
   }
 
   # (d) Stationnarité assumée plutôt que démontrée.
@@ -618,73 +693,59 @@ REPORT_SECTION_IDS <- vapply(REPORT_SECTIONS, function(s) s$id, character(1))
                     setdiff(names(st), c("done", "verdict", "summary")))
   if (length(assumed) > 0) {
     labs <- vapply(assumed, function(s) .rm_chr((ctx$series[[s]] %||% list())$label, s), character(1))
-    add("Stationnarité assumée, non établie",
-        sprintf("Pour %s, la stationnarité a été assumée par choix explicite plutôt qu'établie par les tests. Tous les résultats qui en dépendent (ordres identifiés, modèles ARMA, inférence sur les coefficients) héritent de cette hypothèse non vérifiée.",
-                paste(sprintf("« %s »", labs), collapse = ", ")))
+    add(tr_("rp_lim_assumed_title"),
+        tr_("rp_lim_assumed_text", paste(vapply(labs, .rm_quote, character(1)), collapse = ", ")))
   }
 
   # (e) Diagnostics de résidus : hypothèses violées ou sous réserve.
   bad <- Filter(function(m) .rm_chr(m$hypotheses_status, "") %in% c("violees", "violées"), models)
   warn <- Filter(function(m) .rm_chr(m$hypotheses_status, "") %in% c("reserves", "réserves"), models)
   if (length(bad) > 0) {
-    add("Modèles dont les hypothèses sont violées",
-        sprintf("%s : les diagnostics de résidus rejettent une ou plusieurs hypothèses du modèle. L'inférence sur les coefficients (écarts-types, tests de significativité) et les intervalles de prévision n'y sont pas valides ; les prévisions ponctuelles peuvent rester utilisables, mais leur incertitude est mal mesurée.",
-                paste(vapply(bad, function(m) sprintf("« %s »", .rm_chr(m$label_fr)), character(1)), collapse = ", ")))
+    add(tr_("rp_lim_bad_title"), tr_("rp_lim_bad_text",
+        paste(vapply(bad, function(m) .rm_quote(.rm_model_label(m)), character(1)), collapse = ", ")))
   }
   if (length(warn) > 0) {
-    add("Modèles conservés malgré des réserves",
-        sprintf("%s : au moins une hypothèse est rejetée sans que l'ensemble le soit. Le cas le plus fréquent est la non-normalité des résidus, qui affecte les intervalles de prévision plus que les prévisions ponctuelles.",
-                paste(vapply(warn, function(m) sprintf("« %s »", .rm_chr(m$label_fr)), character(1)), collapse = ", ")))
+    add(tr_("rp_lim_warn_title"), tr_("rp_lim_warn_text",
+        paste(vapply(warn, function(m) .rm_quote(.rm_model_label(m)), character(1)), collapse = ", ")))
   }
   n_undiag <- length(Filter(function(m) is.na(m$hypotheses_status %||% NA), models))
   if (n_undiag > 0) {
-    add("Modèles dont les diagnostics n'ont pas été consultés",
-        sprintf("%s modèle(s) n'ont pas fait l'objet d'un examen de leurs résidus. Un modèle dont on n'a pas vérifié les hypothèses n'est pas un modèle validé, quel que soit son AIC.",
-                .rm_int(n_undiag)))
+    add(tr_("rp_lim_undiag_title"), tr_("rp_lim_undiag_text", .rm_int(n_undiag)))
   }
 
   # (f) Modèles estimés APRÈS l'ouverture du test : le test n'est plus vierge.
   if (length(ev) > 0 && nzchar(.rm_chr(ev$at, ""))) {
     later <- Filter(function(m) nzchar(.rm_chr(m$at, "")) && .rm_chr(m$at) > .rm_chr(ev$at), models)
     if (length(later) > 0) {
-      add("Modèles estimés après l'ouverture du jeu de test",
-          sprintf("%s modèle(s) ont été estimés APRÈS que le jeu de test a été ouvert. Leur conception a donc pu être influencée, même involontairement, par la connaissance des données de test : pour ces modèles, le test n'est plus un jeu vierge et leur performance annoncée est optimiste.",
-                  .rm_int(length(later))))
+      add(tr_("rp_lim_later_title"), tr_("rp_lim_later_text", .rm_int(length(later))))
     }
   }
 
   # (g) Ruptures confirmées : la structure a changé pendant la période.
   brk_conf <- Filter(function(b) identical(.rm_chr(b$verdict, ""), "confirmée"), anom$breaks %||% list())
   if (length(brk_conf) > 0) {
-    add("Ruptures structurelles confirmées",
-        sprintf("%s rupture(s) ont été confirmées. La série ne suit donc pas le même régime sur toute la période : les paramètres estimés sont une moyenne entre des régimes différents, et une prévision les prolonge en supposant qu'aucune nouvelle rupture ne surviendra.",
-                .rm_int(length(brk_conf))))
+    add(tr_("rp_lim_breaks_title"), tr_("rp_lim_breaks_text", .rm_int(length(brk_conf))))
   }
 
   # (h) Imputations : des valeurs ont été fabriquées.
   n_imp <- as.integer((ctx$prepare$summary %||% list())$n_imputations %||% 0)
   if (n_imp > 0) {
-    add("Valeurs manquantes imputées",
-        sprintf("%s valeur(s) ont été imputées. Une valeur imputée est une valeur reconstruite par un modèle, pas une observation : elle réduit artificiellement la variabilité apparente et peut rendre la série plus lisse, donc plus prévisible, qu'elle ne l'est réellement.",
-                .rm_int(n_imp)))
+    add(tr_("rp_lim_imput_title"), tr_("rp_lim_imput_text", .rm_int(n_imp)))
   }
 
   # (i) Parcours incomplet.
   visited <- ctx$steps_visited %||% character(0)
   if (!("explore" %in% visited)) {
-    add("Exploration non conduite",
-        "L'étape d'exploration n'a pas été parcourue : la nature de la série (variance, saisonnalité, anomalies) n'a pas été diagnostiquée avant modélisation.")
+    add(tr_("rp_lim_noexplore_title"), tr_("rp_lim_noexplore_text"))
   }
 
   if (length(lims) == 0) {
     return(list(completeness = "done", blocks = list(
-      .rb_par("Aucune réserve automatique n'a été déclenchée par les règles d'audit de cette application : jeu de test réservé et ouvert, hypothèses des modèles satisfaites, échantillon de taille suffisante, stationnarité établie par les tests."),
-      .rb_callout("info", "L'absence de réserve automatique n'est pas un quitus",
-        "Ces règles ne détectent que ce qui est mesurable dans le parcours. Elles ne disent rien de la pertinence des variables retenues, de la qualité de la source, ni de la validité du modèle pour la question posée, qui restent votre responsabilité."))))
+      .rb_par(tr_("rp_lim_none_text")),
+      .rb_callout("info", tr_("rp_lim_none_title"), tr_("rp_lim_none_co")))))
   }
 
-  blocks <- list(.rb_par(
-    "Cette section est produite automatiquement à partir de ce que le parcours a réellement établi. Elle recense les réserves qui pèsent sur les résultats présentés ci-dessus. La liste est là pour être lue avec les conclusions, pas pour les annuler."))
+  blocks <- list(.rb_par(tr_("rp_lim_intro")))
 
   for (l in lims) {
     blocks <- c(blocks, list(.rb_head(l$titre, 4L), .rb_par(l$texte)))
@@ -699,13 +760,14 @@ REPORT_SECTION_IDS <- vapply(REPORT_SECTIONS, function(s) s$id, character(1))
 .rm_decisions_block <- function(ctx) {
   dec <- ctx$decisions %||% list()
   if (length(dec) == 0) return(NULL)
-  step_fr <- c(import = "Importation", explore = "Exploration", prepare = "Préparation",
-               stationarity = "Stationnarisation", econometrics = "Économétrie",
-               ml = "Machine Learning", forecast = "Prévision", dynamics = "Analyse dynamique",
-               report = "Rapport")
+  step_label <- function(step) {
+    key <- paste0("rp_step_", step)
+    if (is.null(MSG[[key]])) step else tr_(key)
+  }
   rows <- lapply(dec, function(d) c(
-    .rm_chr(d$at), unname(step_fr[.rm_chr(d$step)]) %||% .rm_chr(d$step), .rm_chr(d$text_fr)))
-  .rb_table("Journal des décisions", c("Horodatage", "Étape", "Décision"), rows)
+    .rm_chr(d$at), step_label(.rm_chr(d$step, "")), ctx_decision_text(d)))
+  .rb_table(tr_("rp_dec_tbl"),
+            c(tr_("rp_dec_col_at"), tr_("rp_dec_col_step"), tr_("rp_dec_col_text")), rows)
 }
 
 # ==============================================================================
@@ -741,23 +803,25 @@ report_model <- function(sid, opts = list()) {
   meta <- ctx$meta %||% list()
   title <- .rm_chr(opts$title, "")
   if (!nzchar(title)) {
-    title <- sprintf("Analyse de série temporelle : %s", .rm_chr(meta$dataset_name, "jeu de données"))
+    title <- tr_("rp_default_title", .rm_chr(meta$dataset_name, tr_("rp_default_dataset")))
   }
 
-  sections <- lapply(REPORT_SECTIONS, function(s) {
+  sections <- lapply(REPORT_SECTION_IDS, function(sid_sec) {
+    s <- list(id = sid_sec)
     included <- s$id %in% wanted
     # Une section exclue n'est pas construite : inutile d'en rendre les figures.
     built <- if (included) {
       tryCatch(.RM_BUILDERS[[s$id]](sid, ctx, with_plots),
                error = function(e) list(completeness = "absent", blocks = list(
-                 .rb_par(sprintf("Cette section n'a pas pu être produite : %s", conditionMessage(e))))))
+                 .rb_par(tr_("rp_section_failed", conditionMessage(e))))))
     } else {
       # On calcule tout de même la complétude (sans figures) pour que le plan
       # affiche un badge juste sur une section décochée.
       tryCatch(list(completeness = .RM_BUILDERS[[s$id]](sid, ctx, FALSE)$completeness, blocks = list()),
                error = function(e) list(completeness = "absent", blocks = list()))
     }
-    list(id = s$id, title_fr = s$title_fr, completeness = built$completeness,
+    list(id = s$id, title_fr = report_section_title(s$id),
+         completeness = built$completeness,
          included = included, blocks = built$blocks)
   })
 
@@ -774,8 +838,8 @@ report_model <- function(sid, opts = list()) {
       title_fr = title,
       author_fr = .rm_chr(opts$author, ""),
       generated_at = format(Sys.time(), "%Y-%m-%d %H:%M"),
-      dataset_fr = .rm_chr(meta$dataset_name, "n.d."),
-      frequency_fr = .rm_chr(meta$frequency_fr, "n.d."),
+      dataset_fr = .rm_chr(meta$dataset_name),
+      frequency_fr = .rm_freq(meta),
       period_fr = sprintf("%s → %s", .rm_chr(meta$start), .rm_chr(meta$end)),
       n_obs = .rm_int(meta$n_obs),
       n_sections_covered = length(covered),
@@ -783,9 +847,19 @@ report_model <- function(sid, opts = list()) {
     sections = sections,
     decisions_block = decisions,
     gaps_fr = if (length(gaps) == 0) character(0)
-      else sprintf("Le parcours n'a pas couvert : %s. Le rapport le signale plutôt que de combler ces sections.",
-                   paste(vapply(gaps, function(s) tolower(s$title_fr), character(1)), collapse = ", "))
+      else tr_("rp_gaps",
+               paste(vapply(gaps, function(s) tolower(s$title_fr), character(1)), collapse = ", "))
   )
+}
+
+#' Libellé d'un état de complétude, dans la langue de la requête. Partagé par
+#' l'aperçu (qui pilote l'UI) et par le badge du rendu HTML.
+report_completeness_label <- function(completeness) {
+  switch(completeness %||% "",
+    "done" = tr_("rp_completeness_done"),
+    "partial" = tr_("rp_completeness_partial"),
+    "na" = tr_("rp_completeness_na"),
+    tr_("rp_completeness_absent"))
 }
 
 #' Sommaire + complétude, SANS rendre les figures (rapide : pilote l'UI).
@@ -796,9 +870,7 @@ report_preview <- function(sid) {
     dataset_fr = m$meta$dataset_fr,
     sections = lapply(m$sections, function(s) list(
       id = s$id, title_fr = s$title_fr, completeness = s$completeness,
-      completeness_fr = switch(s$completeness,
-        "done" = "Couverte", "partial" = "Partielle",
-        "na" = "Sans objet", "Non couverte"))),
+      completeness_fr = report_completeness_label(s$completeness))),
     gaps_fr = as.list(m$gaps_fr)
   )
 }

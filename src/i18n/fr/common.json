@@ -1,0 +1,142 @@
+{
+  "appName": "ISSEA · Time Series Studio",
+  "brand": "Time Series Studio",
+  "language": {
+    "group": "Langue de l'interface",
+    "fr": "FR",
+    "en": "EN"
+  },
+  "theme": {
+    "toggle": "Changer le thème",
+    "toLight": "Passer en clair",
+    "toDark": "Passer en sombre"
+  },
+  "topbar": {
+    "toggleSidebar": "Afficher ou masquer le parcours"
+  },
+  "userMenu": {
+    "account": "Mon compte",
+    "connectedAs": "Connecté en tant que",
+    "logout": "Se déconnecter"
+  },
+  "nav": {
+    "journey": "Le parcours",
+    "principles": "Principes",
+    "about": "À propos",
+    "startAnalysis": "Commencer une analyse"
+  },
+  "sidebar": {
+    "home": "Accueil",
+    "sectionTitle": "Parcours en 9 étapes",
+    "about": "À propos",
+    "collapse": "Replier",
+    "collapseMenu": "Replier le menu",
+    "expandMenu": "Déplier le menu"
+  },
+  "step": {
+    "ofNine": "Étape {{num}} / 9",
+    "short": "Étape {{num}}",
+    "placeholderTitle": "{{label}} : interface à venir",
+    "placeholderBody": "La coquille guidée et le design system sont en place. Les outils de cette étape seront construits dans la phase dédiée du parcours."
+  },
+  "subJourney": {
+    "continue": "Continuer",
+    "ariaLabel": "Sous-parcours d'exploration"
+  },
+  "hiddenVolets": {
+    "manyLabel": "Volets sans objet pour ce jeu",
+    "oneLabel": "Volet sans objet pour ce jeu",
+    "reportNote": "Le rapport final le signalera comme sans objet, jamais comme une lacune."
+  },
+  "chart": {
+    "download": "Télécharger le graphique",
+    "svgImage": "Image SVG",
+    "renderFailed": "Le graphique n’a pas pu être généré.",
+    "unavailable": "Aucun graphique disponible.",
+    "pngImage": "Image PNG"
+  },
+  "info": {
+    "learnMore": "En savoir plus",
+    "readingWarning": "Mise en garde de lecture",
+    "close": "Fermer"
+  },
+  "test": {
+    "verdictLabel": "Verdict",
+    "readingLabel": "Lecture",
+    "h0Rejected": "H0 rejetée",
+    "h0NotRejected": "H0 non rejetée",
+    "interpret": "Interpréter : {{name}}",
+    "thisTest": "ce test",
+    "labelSeparator": " :"
+  },
+  "stepSummary": {
+    "title": "Résumé de l’étape",
+    "waiting": "Le résumé des constats et la justification méthodologique apparaîtront ici une fois l’étape réalisée.",
+    "rationaleEyebrow": "Justification méthodologique"
+  },
+  "context": {
+    "title": "Mémoire d’analyse",
+    "none": "Aucune analyse en cours",
+    "series_one": "{{count}} série",
+    "series_other": "{{count}} séries",
+    "anomalies_one": "{{count}} anomalie",
+    "anomalies_other": "{{count}} anomalies",
+    "transforms_one": "{{count}} transformation",
+    "transforms_other": "{{count}} transformations",
+    "breaksConfirmed_one": "{{count}} rupture confirmée",
+    "breaksConfirmed_other": "{{count}} ruptures confirmées",
+    "stationaritySet": "Stationnarité posée",
+    "verdictsSet_one": "{{count}} verdict posé",
+    "verdictsSet_other": "{{count}} verdicts posés",
+    "orderSingle": "d/D : {{d}}/{{D}}",
+    "orderMany": "{{count}} série(s) intégrées",
+    "emptyBody": "La mémoire d’analyse se remplira au fil du parcours : métadonnées des séries, anomalies détectées, transformations appliquées et verdicts de tests. Elle guidera ensuite les recommandations de modèles et le rapport final.",
+    "tileNature": "Nature diagnostiquée",
+    "tileNatureEmpty": "À déterminer",
+    "tileAnomalies": "Anomalies",
+    "detected_one": "{{count}} détectée",
+    "detected_other": "{{count}} détectées",
+    "tileTransforms": "Transformations",
+    "applied_one": "{{count}} appliquée",
+    "applied_other": "{{count}} appliquées",
+    "tileNone": "Aucune",
+    "tileBreaks": "Ruptures tranchées",
+    "breaksSplit": "{{confirmed}}, {{discarded}}",
+    "confirmed_one": "{{count}} confirmée",
+    "confirmed_other": "{{count}} confirmées",
+    "discarded_one": "{{count}} écartée",
+    "discarded_other": "{{count}} écartées",
+    "perSeriesEyebrow": "Stationnarité par série"
+  },
+  "system": {
+    "eyebrow": "Le système",
+    "title": "Ce que vos séries autorisent ensemble",
+    "subtitle": "Les ordres d'intégration décident du modèle multivarié possible. Cette carte les réunit et en tire la conséquence.",
+    "ordersTitle": "Ordres d'intégration, série par série",
+    "colSeries": "Série",
+    "colVerdict": "Verdict",
+    "colNature": "Nature",
+    "badgeI0": "{{count}} stationnaire(s) de niveau",
+    "badgeI1": "{{count}} intégrée(s) I(1)",
+    "badgeI2": "{{count}} intégrée(s) I(2)",
+    "linksTitle": "Liaisons entre séries stationnarisées",
+    "notComputable": "Pas encore calculables",
+    "bestLagEyebrow": "Décalage de la liaison la plus forte",
+    "bestLagAnd": " et ",
+    "bestLagMid": " : liaison maximale à un décalage de ",
+    "bestLagPeriods": " période(s) (",
+    "bestLagVs": "), contre ",
+    "bestLagEnd": " sans décalage."
+  },
+  "table": {
+    "noData": "Aucune donnée."
+  },
+  "runs": {
+    "title": "Modèles estimés",
+    "count_one": "{{count}} run dans cette session",
+    "count_other": "{{count}} runs dans cette session",
+    "empty": "Aucun modèle estimé pour l’instant. Estimez un modèle : il apparaîtra ici.",
+    "multivariate": "multivarié",
+    "footerNote": "La comparaison honnête (évaluation sur le test, Diebold-Mariano, classement) se fera à l’étape 7 (Prévision & Comparaison)."
+  }
+}

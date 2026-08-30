@@ -3,11 +3,13 @@
    ========================================================================== */
 
 import { Link } from 'react-router-dom'
+import { useTranslation } from 'react-i18next'
 import { ArrowRight } from 'lucide-react'
 import { useSession } from '../../context/SessionContext.jsx'
 
 export default function CTA() {
   const { isAuthenticated } = useSession()
+  const { t } = useTranslation('home')
   const startTo = isAuthenticated ? '/import' : '/login'
 
   return (
@@ -21,13 +23,12 @@ export default function CTA() {
           />
 
           <div className="relative max-w-2xl">
-            <div className="eyebrow mb-3">Prêt à commencer ?</div>
+            <div className="eyebrow mb-3">{t('cta.eyebrow')}</div>
             <h2 className="text-[28px] lg:text-[40px] font-semibold leading-[1.08] tracking-[-0.02em] text-fg">
-              Importez votre première série. Le parcours vous guide.
+              {t('cta.title')}
             </h2>
             <p className="mt-4 text-[15px] text-muted leading-relaxed">
-              Aucune installation, aucun code. Chargez un fichier et laissez la plateforme vous
-              accompagner, étape par étape, jusqu'au rapport final.
+              {t('cta.subtitle')}
             </p>
 
             <div className="mt-8 flex flex-wrap items-center gap-3">
@@ -35,14 +36,14 @@ export default function CTA() {
                 to={startTo}
                 className="group inline-flex items-center gap-2 h-11 px-5 rounded-token text-[14px] font-medium bg-accent text-accent-fg shadow-token-sm hover:bg-accent-hover transition-colors duration-token active:scale-[0.98]"
               >
-                Commencer une analyse
+                {t('cta.start')}
                 <ArrowRight size={16} strokeWidth={2} className="transition-transform group-hover:translate-x-0.5" />
               </Link>
               <Link
                 to="/about"
                 className="inline-flex items-center gap-1.5 h-11 px-4 text-[14px] font-medium text-muted hover:text-fg transition-colors duration-token"
               >
-                En savoir plus
+                {t('cta.learnMore')}
                 <ArrowRight size={15} strokeWidth={2} />
               </Link>
             </div>

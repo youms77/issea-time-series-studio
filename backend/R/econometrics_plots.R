@@ -11,9 +11,9 @@ plot_fitted_observed <- function(df, mode = "light") {
   tk <- issea_tokens(mode)
   ggplot2::ggplot(df, ggplot2::aes(date, value, colour = serie)) +
     ggplot2::geom_line(ggplot2::aes(linewidth = serie, alpha = serie)) +
-    ggplot2::scale_colour_manual(values = c("Observé" = tk$fg_muted, "Ajusté" = tk$accent)) +
-    ggplot2::scale_linewidth_manual(values = c("Observé" = 0.5, "Ajusté" = 0.8), guide = "none") +
-    ggplot2::scale_alpha_manual(values = c("Observé" = 0.75, "Ajusté" = 1), guide = "none") +
+    ggplot2::scale_colour_manual(values = stats::setNames(c(tk$fg_muted, tk$accent), c(tr_("econ_plot_observed"), tr_("econ_plot_fitted")))) +
+    ggplot2::scale_linewidth_manual(values = stats::setNames(c(0.5, 0.8), c(tr_("econ_plot_observed"), tr_("econ_plot_fitted"))), guide = "none") +
+    ggplot2::scale_alpha_manual(values = stats::setNames(c(0.75, 1), c(tr_("econ_plot_observed"), tr_("econ_plot_fitted"))), guide = "none") +
     ggplot2::labs(x = NULL, y = NULL, colour = NULL) +
     theme_issea(mode) +
     ggplot2::theme(legend.position = "top")
@@ -44,7 +44,7 @@ plot_inverse_roots <- function(pts, mode = "light") {
       values = c("AR" = 16, "MA" = 17, "racine" = 16, "racine unitaire" = 18),
       name = NULL, drop = TRUE)
   g + ggplot2::coord_fixed(xlim = c(-1.15, 1.15), ylim = c(-1.15, 1.15)) +
-    ggplot2::labs(x = "Partie réelle", y = "Partie imaginaire") +
+    ggplot2::labs(x = tr_("econ_plot_real_part"), y = tr_("econ_plot_imag_part")) +
     theme_issea(mode) + ggplot2::theme(legend.position = "top")
 }
 
@@ -57,7 +57,7 @@ plot_resid_acf <- function(df, ci, mode = "light") {
     ggplot2::geom_hline(yintercept = c(-ci, ci), colour = tk$accent, linetype = "dashed", linewidth = 0.4) +
     ggplot2::geom_segment(ggplot2::aes(xend = lag, yend = 0, colour = sig), linewidth = 0.9) +
     ggplot2::scale_colour_manual(values = c(`TRUE` = tk$danger, `FALSE` = tk$fg_muted), guide = "none") +
-    ggplot2::labs(x = "Retard", y = "ACF des résidus") +
+    ggplot2::labs(x = tr_("econ_plot_lag"), y = tr_("econ_plot_resid_acf")) +
     theme_issea(mode)
 }
 
@@ -70,7 +70,7 @@ plot_qq <- function(resid, mode = "light") {
   ggplot2::ggplot(df, ggplot2::aes(theo, samp)) +
     ggplot2::geom_abline(slope = 1, intercept = 0, colour = tk$accent, linetype = "dashed", linewidth = 0.5) +
     ggplot2::geom_point(colour = tk$fg_muted, size = 1.3, alpha = 0.8) +
-    ggplot2::labs(x = "Quantiles théoriques (normale)", y = "Quantiles des résidus") +
+    ggplot2::labs(x = tr_("econ_plot_theoretical_q"), y = tr_("econ_plot_resid_q")) +
     theme_issea(mode)
 }
 
@@ -87,7 +87,7 @@ plot_resid_hist <- function(resid, mode = "light") {
                             binwidth = bw, fill = tk$border, colour = tk$surface, linewidth = 0.2) +
     ggplot2::geom_density(colour = tk$accent, linewidth = 0.8) +
     ggplot2::geom_line(data = dn, ggplot2::aes(x, y), colour = tk$warning, linetype = "dashed", linewidth = 0.6) +
-    ggplot2::labs(x = "Résidu", y = "Densité") +
+    ggplot2::labs(x = tr_("econ_plot_residual"), y = tr_("econ_plot_density")) +
     theme_issea(mode)
 }
 
@@ -101,7 +101,7 @@ plot_cusum <- function(cu, mode = "light") {
     ggplot2::geom_line(ggplot2::aes(y = lower), colour = tk$accent, linetype = "dashed", linewidth = 0.4) +
     ggplot2::geom_hline(yintercept = 0, colour = tk$border, linewidth = 0.3) +
     ggplot2::geom_line(ggplot2::aes(y = value), colour = tk$fg, linewidth = 0.7) +
-    ggplot2::labs(x = "Observation", y = "CUSUM (résidus standardisés cumulés)") +
+    ggplot2::labs(x = tr_("econ_plot_observation"), y = tr_("econ_plot_cusum")) +
     theme_issea(mode)
 }
 
@@ -123,10 +123,10 @@ plot_var_stability <- function(roots, mode = "light") {
 plot_regime_probs <- function(dates, prob_list, mode = "light") {
   tk <- issea_tokens(mode)
   df <- do.call(rbind, lapply(seq_along(prob_list), function(j)
-    data.frame(date = dates, prob = prob_list[[j]], regime = paste("Régime", j))))
+    data.frame(date = dates, prob = prob_list[[j]], regime = paste(tr_("econ_plot_regime"), j))))
   ggplot2::ggplot(df, ggplot2::aes(date, prob, colour = regime)) +
     ggplot2::geom_line(linewidth = 0.7) +
     ggplot2::scale_colour_manual(values = issea_pal_cat(length(prob_list), mode), name = NULL) +
-    ggplot2::labs(x = NULL, y = "Probabilité lissée") +
+    ggplot2::labs(x = NULL, y = tr_("econ_plot_smoothed_prob")) +
     ggplot2::ylim(0, 1) + theme_issea(mode) + ggplot2::theme(legend.position = "top")
 }

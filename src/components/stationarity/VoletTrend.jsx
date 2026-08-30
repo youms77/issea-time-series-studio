@@ -10,6 +10,7 @@
    ========================================================================== */
 
 import { useEffect, useState } from 'react'
+import { useTranslation } from 'react-i18next'
 import { TrendingUp, Check } from 'lucide-react'
 import { useTheme } from '../../context/ThemeContext.jsx'
 import { Section, Card, Button, Alert, Badge, cn } from '../shared/ui.jsx'
@@ -24,6 +25,7 @@ const fmt = (x, d = 1) => (x == null || !isFinite(x) ? '—' : Number(x).toFixed
 const fmtP = (p) => (p == null || !isFinite(p) ? '—' : p < 0.001 ? Number(p).toExponential(2) : Number(p).toFixed(3))
 
 export default function VoletTrend({ sid, series, active, onActive, statusByName, onChanged }) {
+  const { t } = useTranslation('stationarity')
   const { theme } = useTheme()
   const [data, setData] = useState(null)
   const [loading, setLoading] = useState(true)
@@ -41,7 +43,7 @@ export default function VoletTrend({ sid, series, active, onActive, statusByName
     setLoading(true); setError(null); setData(null); setChoice(null); setConfirmed(null)
     api.stationarity.trendFit({ sid, series: active, theme, ...dims })
       .then((r) => { if (!cancelled) { setData(r); setChoice(r.recommended_degree) } })
-      .catch((e) => { if (!cancelled) setError(e?.message || 'Le calcul a échoué.') })
+      .catch((e) => { if (!cancelled) setError(e?.message || t('trend.computeError')) })
       .finally(() => { if (!cancelled) setLoading(false) })
     return () => { cancelled = true }
   }, [sid, active, theme, dims.width_in])
@@ -54,7 +56,7 @@ export default function VoletTrend({ sid, series, active, onActive, statusByName
       setConfirmed(r.confirmed || { degree: choice })
       onChanged?.()
     } catch (e) {
-      setError(e?.message || "La confirmation n'a pas abouti.")
+      setError(e?.message || t('trend.confirmError'))
     } finally {
       setSaving(false)
     }
@@ -66,16 +68,16 @@ export default function VoletTrend({ sid, series, active, onActive, statusByName
 
   return (
     <Section
-      eyebrow="Volet" title="Forme de la tendance"
-      subtitle="Choisir la forme de l'évolution moyenne de la série. Les formes candidates sont comparées par l'AIC ; vous restez libre d'en retenir une autre."
+      eyebrow={t('trend.eyebrow')} title={t('trend.title')}
+      subtitle={t('trend.subtitle')}
     >
       <PrepareSeriesChips series={series} active={active} onChange={onActive} statusByName={statusByName} />
 
-      {error && <div className="mb-4"><Alert tone="danger" title="Forme de tendance">{error}</Alert></div>}
+      {error && <div className="mb-4"><Alert tone="danger" title={t('trend.errorTitle')}>{error}</Alert></div>}
 
       <Card className="p-5">
         <div className="flex items-center gap-2 mb-3">
-          <h3 className="text-[14px] font-semibold text-fg flex-1">Comparaison des formes candidates</h3>
+          <h3 className="text-[14px] font-semibold text-fg flex-1">{t('trend.comparisonTitle')}</h3>
           <InfoPopover entry={stationarityInfo.trend_form_selection} />
         </div>
 
@@ -87,11 +89,11 @@ export default function VoletTrend({ sid, series, active, onActive, statusByName
               <table className="w-full text-[12.5px] border-collapse">
                 <thead>
                   <tr className="text-subtle text-left border-b border-border">
-                    <th className="py-2 pr-3 font-medium">Forme</th>
-                    <th className="py-2 px-3 font-medium text-right">R² ajusté</th>
+                    <th className="py-2 pr-3 font-medium">{t('trend.colForm')}</th>
+                    <th className="py-2 px-3 font-medium text-right">{t('trend.colAdjR2')}</th>
                     <th className="py-2 px-3 font-medium text-right">AIC</th>
                     <th className="py-2 px-3 font-medium text-right">BIC</th>
-                    <th className="py-2 pl-3 font-medium">Choix</th>
+                    <th className="py-2 pl-3 font-medium">{t('trend.colChoice')}</th>
                   </tr>
                 </thead>
                 <tbody>
@@ -108,7 +110,7 @@ export default function VoletTrend({ sid, series, active, onActive, statusByName
                         <td className="py-2.5 pr-3">
                           <span className="inline-flex items-center gap-2">
                             <span className="font-medium text-fg">{c.form_fr}</span>
-                            {isBest && <Badge tone="success">meilleur AIC</Badge>}
+                            {isBest && <Badge tone="success">{t('trend.bestAic')}</Badge>}
                           </span>
                         </td>
                         <td className="py-2.5 px-3 text-right font-mono tabular-nums text-muted">{fmt(c.adj_r2, 3)}</td>
@@ -154,11 +156,11 @@ export default function VoletTrend({ sid, series, active, onActive, statusByName
 
             <div className="mt-4 flex items-center gap-3">
               <Button icon={Check} loading={saving} onClick={confirm} disabled={!choice}>
-                Confirmer la forme {chosen?.form_fr?.toLowerCase() || ''}
+                {t('trend.confirmForm', { form: chosen?.form_fr?.toLowerCase() || '' })}
               </Button>
               {confirmed && (
                 <span className="inline-flex items-center gap-1.5 text-[13px] text-[var(--success)]">
-                  <TrendingUp size={15} strokeWidth={2} /> Forme retenue : {confirmed.form_fr}.
+                  <TrendingUp size={15} strokeWidth={2} /> {t('trend.kept', { form: asText(confirmed.form_fr) })}
                 </span>
               )}
             </div>

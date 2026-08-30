@@ -1,0 +1,81 @@
+{
+  "hero": {
+    "eyebrow": "Analyse & prévision de séries temporelles · ISSEA",
+    "titlePart1": "L'étude complète d'une série temporelle, sans écrire de code,",
+    "titleHighlight": "en comprenant",
+    "titlePart2": "chaque décision.",
+    "subtitle": "Un parcours guidé en 9 étapes, de l'import au rapport. La plateforme ne se contente pas de produire des modèles :",
+    "subtitleHighlight": "elle accompagne le raisonnement scientifique qui y conduit.",
+    "cta": "Commencer une analyse",
+    "discover": "Découvrir le parcours",
+    "steps": ["Import", "Exploration", "Préparation", "Stationnarité", "Modélisation", "Prévision", "Rapport"]
+  },
+  "journeySection": {
+    "eyebrow": "Le parcours",
+    "title": "Neuf étapes ordonnées. Chacune répond à une question scientifique.",
+    "subtitle": "Ce n'est pas une suite de modules indépendants : chaque étape s'appuie sur les conclusions des précédentes, et se déverrouille lorsque ses prérequis sont remplis."
+  },
+  "features": {
+    "eyebrow": "Principes",
+    "title": "Expliquer, justifier, questionner : pas seulement calculer.",
+    "quote": "« Tous les modèles sont faux, mais certains sont utiles. »",
+    "quoteAuthor": "George E. P. Box",
+    "principles": {
+      "memory": {
+        "title": "Mémoire d’analyse",
+        "copy": "Anomalies, transformations, tests et décisions sont journalisés, et pilotent les recommandations de modèles et le rapport."
+      },
+      "lockedTest": {
+        "title": "Jeu de test verrouillé",
+        "copy": "Réservé dès l’import, par découpage temporel. L’évaluer est une action explicite et irréversible : pas de fuite d’information."
+      },
+      "pedagogy": {
+        "title": "Pédagogie active",
+        "copy": "Chaque test affiche ses hypothèses H0/H1 et un verdict clair. Des questions socratiques développent le raisonnement."
+      },
+      "guardrails": {
+        "title": "Garde-fous méthodologiques",
+        "copy": "Validation à origine glissante, ruptures réinjectées dans les tests, comparaisons honnêtes sur le jeu de test."
+      }
+    }
+  },
+  "stats": {
+    "eyebrow": "Repères",
+    "title": "La plateforme en bref.",
+    "subtitle": "Pensée pour l'étude complète d'une série, de la donnée brute au rapport reproductible.",
+    "items": {
+      "steps": { "label": "Étapes guidées", "sub": "De l’import au rapport final" },
+      "memory": { "label": "Mémoire d’analyse", "sub": "Le fil conducteur du parcours" },
+      "series": { "label": "Séries importables", "sub": "CSV · Excel · format large" },
+      "themes": { "label": "Thèmes", "sub": "Clair et sombre, au choix" }
+    }
+  },
+  "cta": {
+    "eyebrow": "Prêt à commencer ?",
+    "title": "Importez votre première série. Le parcours vous guide.",
+    "subtitle": "Aucune installation, aucun code. Chargez un fichier et laissez la plateforme vous accompagner, étape par étape, jusqu'au rapport final.",
+    "start": "Commencer une analyse",
+    "learnMore": "En savoir plus"
+  },
+  "footer": {
+    "tagline": "Institut Sous-Régional de Statistique et d'Économie Appliquée. Analyser et prévoir les séries temporelles, en comprenant chaque décision.",
+    "journeyTitle": "Le parcours",
+    "nineSteps": "Les 9 étapes",
+    "principles": "Principes",
+    "start": "Commencer une analyse",
+    "resources": "Ressources",
+    "about": "À propos",
+    "feedback": "Donner un avis",
+    "contact": "Me contacter",
+    "badge": "Plateforme pédagogique",
+    "copyright": "© {{year}} ISSEA · Yaoundé, Cameroun"
+  },
+  "authStatus": {
+    "login": "Se connecter",
+    "connectedTitle": "Statut de connexion",
+    "connected": "Connecté",
+    "connectedToApp": "Connecté à l’application",
+    "resume": "Reprendre mon parcours",
+    "logout": "Se déconnecter"
+  }
+}

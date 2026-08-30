@@ -9,8 +9,12 @@
 #* Santé du backend
 #* @get /api/health
 function() {
+  # frontend_bundled dit si l'image sert AUSSI l'interface, ou seulement l'API.
+  # C'est la seule façon de le vérifier depuis l'extérieur, et c'est ce que
+  # contrôle la chaîne d'intégration avant de publier l'image.
   list(status = "ok",
-       r_version = paste(R.version$major, R.version$minor, sep = "."))
+       r_version = paste(R.version$major, R.version$minor, sep = "."),
+       frontend_bundled = frontend_bundled())
 }
 
 #* Mémoire d'analyse d'une session
@@ -19,10 +23,9 @@ function() {
 function(sid, res) {
   if (!session_exists(sid)) {
     res$status <- 404
-    return(list(error = TRUE,
-                message_fr = "Session introuvable ou expirée. Importez de nouvelles données."))
+    return(list(error = TRUE, message_fr = tr_("core_session_expired")))
   }
-  clean_for_json(ctx_get(sid))
+  clean_for_json(ctx_public(ctx_get(sid)))
 }
 
 #* États des 9 étapes du parcours
@@ -32,7 +35,7 @@ function(sid, res) {
   if (!session_exists(sid)) {
     res$status <- 404
     return(list(error = TRUE,
-                message_fr = "Session introuvable ou expirée. Importez de nouvelles données."))
+                message_fr = tr_("core_session_expired")))
   }
   journey_states(sid)
 }
@@ -44,7 +47,7 @@ function(sid, res) {
   if (!session_exists(sid)) {
     res$status <- 404
     return(list(error = TRUE,
-                message_fr = "Session introuvable ou expirée. Importez de nouvelles données."))
+                message_fr = tr_("core_session_expired")))
   }
   clean_for_json(journey_applicability(sid))
 }
@@ -57,11 +60,11 @@ function(req, res) {
   sid <- body$sid; from_step <- body$from_step
   if (is.null(sid) || !session_exists(sid)) {
     res$status <- 404
-    return(list(error = TRUE, message_fr = "Session introuvable ou expirée."))
+    return(list(error = TRUE, message_fr = tr_("core_session_expired_short")))
   }
   if (is.null(from_step) || !(from_step %in% STEP_ORDER)) {
     res$status <- 400
-    return(list(error = TRUE, message_fr = "Étape d'origine invalide."))
+    return(list(error = TRUE, message_fr = tr_("core_invalid_step")))
   }
   invalidated <- ctx_invalidate_downstream(sid, from_step)
   list(invalidated = as.list(invalidated),
@@ -84,8 +87,8 @@ function(theme = "light") {
   )
   p <- ggplot2::ggplot(df, ggplot2::aes(t, y)) +
     ggplot2::geom_line(colour = tk$accent, linewidth = 0.7) +
-    ggplot2::labs(title = "Série de démonstration",
-                  subtitle = "Marche aléatoire + saisonnalité simulées",
+    ggplot2::labs(title = tr_("core_demo_title"),
+                  subtitle = tr_("core_demo_subtitle"),
                   x = NULL, y = NULL) +
     theme_issea(mode)
   list(svg = gg_render(p, 8, 4, mode = mode), width = 8, height = 4)
@@ -105,18 +108,18 @@ function(req, res) {
 
   if (!grepl("^[^@\\s]+@[^@\\s]+\\.[^@\\s]+$", email, perl = TRUE)) {
     res$status <- 400
-    return(list(error = TRUE, message_fr = "Adresse e-mail invalide."))
+    return(list(error = TRUE, message_fr = tr_("core_invalid_email")))
   }
   if (nchar(password) < 8) {
     res$status <- 400
-    return(list(error = TRUE, message_fr = "Le mot de passe doit contenir au moins 8 caractères."))
+    return(list(error = TRUE, message_fr = tr_("core_password_too_short")))
   }
 
   con <- db_connect(); on.exit(RSQLite::dbDisconnect(con), add = TRUE)
   existing <- RSQLite::dbGetQuery(con, "SELECT id FROM users WHERE email = ?", params = list(email))
   if (nrow(existing) > 0) {
     res$status <- 409
-    return(list(error = TRUE, message_fr = "Cette adresse e-mail est déjà utilisée."))
+    return(list(error = TRUE, message_fr = tr_("core_email_taken")))
   }
 
   hash <- auth_hash_password(password)
@@ -143,7 +146,7 @@ function(req, res) {
 
   if (nrow(row) == 0 || !auth_verify_password(password, row$password_hash[1])) {
     res$status <- 401
-    return(list(error = TRUE, message_fr = "E-mail ou mot de passe incorrect."))
+    return(list(error = TRUE, message_fr = tr_("core_login_failed")))
   }
 
   list(token = auth_create_token(row$id[1], email),
@@ -156,7 +159,7 @@ function(req, res) {
 function(req, res) {
   if (is.null(req$user)) {
     res$status <- 401
-    return(list(error = TRUE, message_fr = "Authentification requise."))
+    return(list(error = TRUE, message_fr = tr_("auth_required")))
   }
   con <- db_connect(); on.exit(RSQLite::dbDisconnect(con), add = TRUE)
   hist <- RSQLite::dbGetQuery(con, "
@@ -182,11 +185,11 @@ function(req, res) {
 
   if (is.na(rating) || rating < 1 || rating > 5) {
     res$status <- 400
-    return(list(error = TRUE, message_fr = "La note doit être comprise entre 1 et 5."))
+    return(list(error = TRUE, message_fr = tr_("core_review_rating_range")))
   }
   if (nchar(comment) > 1000) {
     res$status <- 400
-    return(list(error = TRUE, message_fr = "Le commentaire ne doit pas dépasser 1000 caractères."))
+    return(list(error = TRUE, message_fr = tr_("core_review_comment_too_long")))
   }
 
   ip <- req$REMOTE_ADDR %||% "inconnu"
@@ -194,7 +197,7 @@ function(req, res) {
   now <- Sys.time()
   if (!is.null(last) && as.numeric(difftime(now, last, units = "secs")) < 300) {
     res$status <- 429
-    return(list(error = TRUE, message_fr = "Un seul avis toutes les 5 minutes. Merci de patienter."))
+    return(list(error = TRUE, message_fr = tr_("core_review_rate_limited")))
   }
   .REVIEW_RATE[[ip]] <- now
 
@@ -223,9 +226,9 @@ function(limit = 10) {
   ", params = list(limit))
 
   mask_email <- function(e) {
-    if (is.na(e) || !nzchar(e)) return("Anonyme")
+    if (is.na(e) || !nzchar(e)) return(tr_("core_anonymous"))
     parts <- strsplit(e, "@")[[1]]
-    if (length(parts) != 2) return("Anonyme")
+    if (length(parts) != 2) return(tr_("core_anonymous"))
     paste0(substr(parts[1], 1, 1), "***@", parts[2])
   }
   rows$email_masked <- vapply(rows$email, mask_email, character(1))
