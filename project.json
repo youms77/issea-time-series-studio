@@ -1,0 +1,54 @@
+{
+  "id": "issea-time-series-studio",
+  "type": "platform",
+  "title": {
+    "fr": "ISSEA Time Series Studio",
+    "en": "ISSEA Time Series Studio"
+  },
+  "summary": {
+    "fr": "Plateforme guidée d'analyse et de prévision de séries temporelles.",
+    "en": "Guided platform for time series analysis and forecasting."
+  },
+  "description": {
+    "fr": [
+      "Comment apprendre à analyser une série temporelle sans sauter d'étape ? La plateforme guide l'utilisateur à travers un parcours ordonné de 9 étapes, où chaque étape s'appuie sur les conclusions des précédentes.",
+      "À chaque étape, elle résume, justifie la méthode et pose des questions, puis produit un rapport qui note aussi les limites de l'analyse."
+    ],
+    "en": [
+      "How can one learn to analyse a time series without skipping steps? The platform walks the user through an ordered 9-step journey in which each step builds on the conclusions of the earlier ones.",
+      "At every step it summarises, justifies the method and asks questions, then produces a report that also records the limits of the analysis."
+    ]
+  },
+  "methods": [
+    "Time series analysis",
+    "Forecasting"
+  ],
+  "tools": [
+    "React",
+    "R",
+    "plumber"
+  ],
+  "date": "2026",
+  "authors": [
+    "YOUMBI BILLONG Joël"
+  ],
+  "role": {
+    "fr": "Auteur.",
+    "en": "Author."
+  },
+  "languages": {
+    "report": [],
+    "app": [
+      "fr",
+      "en"
+    ]
+  },
+  "links": {
+    "repo": "https://github.com/youms77/issea-time-series-studio",
+    "demo": null,
+    "report_fr": null,
+    "report_en": null
+  },
+  "cover": null,
+  "status": "finished"
+}

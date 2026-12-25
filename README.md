@@ -1,3 +1,5 @@
+[Version française](README.fr.md)
+
 # ISSEA Time Series Studio
 
 A **guided** teaching platform for time series analysis and forecasting, built for ISSEA (Institut Sous-Régional de Statistique et d'Économie Appliquée). Where a typical analytics tool hands you a box of independent modules, this one walks you through an **ordered 9-step journey** in which every step builds on the conclusions of the ones before it.
