@@ -6,42 +6,41 @@
     "en": "ISSEA Time Series Studio"
   },
   "summary": {
-    "fr": "Plateforme guidée d'analyse et de prévision de séries temporelles.",
+    "fr": "Plateforme d'analyse et de prévision de séries temporelles, organisée en neuf étapes.",
     "en": "Guided platform for time series analysis and forecasting."
   },
   "description": {
     "fr": [
-      "Comment apprendre à analyser une série temporelle sans sauter d'étape ? La plateforme guide l'utilisateur à travers un parcours ordonné de 9 étapes, où chaque étape s'appuie sur les conclusions des précédentes.",
-      "À chaque étape, elle résume, justifie la méthode et pose des questions, puis produit un rapport qui note aussi les limites de l'analyse."
+      "ISSEA Time Series Studio accompagne l'analyse d'une série temporelle en neuf étapes ordonnées, de l'importation au rapport. Les diagnostics et les décisions de chaque étape sont conservés et orientent les suivantes. L'interface, développée avec React, s'appuie sur un serveur de calcul en R (plumber).",
+      "L'échantillon de test est réservé dès l'importation et n'est utilisé que pour la comparaison finale des modèles. Le rapport, produit aux formats HTML, Word et PDF, comprend une section consacrée aux limites de l'analyse."
     ],
     "en": [
       "How can one learn to analyse a time series without skipping steps? The platform walks the user through an ordered 9-step journey in which each step builds on the conclusions of the earlier ones.",
       "At every step it summarises, justifies the method and asks questions, then produces a report that also records the limits of the analysis."
     ]
   },
-  "methods": [
-    "Time series analysis",
-    "Forecasting"
-  ],
-  "tools": [
-    "React",
-    "R",
-    "plumber"
-  ],
+  "features": {
+    "fr": [
+      "Exploration et préparation de la série",
+      "Tests de stationnarité et détection des ruptures",
+      "Modèles de lissage, SARIMA, VAR, GARCH, à changement de régime et espace-état",
+      "Apprentissage automatique avec validation à origine glissante",
+      "Prévision et comparaison des modèles",
+      "Analyse dynamique : réponses impulsionnelles, causalité de Granger",
+      "Rapport d'analyse"
+    ]
+  },
+  "methods": ["Time series analysis", "Forecasting"],
+  "tools": ["React", "R", "plumber"],
   "date": "2026",
-  "authors": [
-    "YOUMBI BILLONG Joël"
-  ],
+  "authors": ["YOUMBI BILLONG Joël"],
   "role": {
     "fr": "Auteur.",
     "en": "Author."
   },
   "languages": {
     "report": [],
-    "app": [
-      "fr",
-      "en"
-    ]
+    "app": ["fr", "en"]
   },
   "links": {
     "repo": "https://github.com/youms77/issea-time-series-studio",
